@@ -15,6 +15,12 @@ Newest first. Each entry lists what changed and what it affects downstream.
 - Affects game: none yet (same)
 - Approved by: KingVacua
 
+## 2026-11-14 (earlier)
+- Change: BOUNDARIES.md added. Defines the one-way dependency (Canon feeds both products), who owns what, scope tags, spoiler and release gating, conflict precedence, access separation, asset licensing and the change process. Commit 0cad223.
+- Affects comic: all issues follow the scope tags and may not use game-only entries or reveal shared plot facts out of order
+- Affects game: all content follows the scope tags and may not use book-only entries or reveal shared plot facts before the book does
+- Approved by: KingVacua
+
 ## 2026-11-11
 - Change: Canon repo created.
 - Affects comic: none yet

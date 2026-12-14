@@ -67,11 +67,36 @@ for p in files:
         if not c or c.group(1) not in CLASSES:
             errors.append(f"{p}: Playable class must be one of {sorted(CLASSES)}")
 
-base = os.environ.get("BASE_SHA", "").strip()
-if base:
-    changed = subprocess.check_output(["git", "diff", "--name-only", f"{base}...HEAD"], text=True).splitlines()
-    if any(c.startswith(CANON_DIRS) and not c.endswith("README.md") for c in changed) and "CANON-CHANGELOG.md" not in changed:
-        errors.append("canon content changed but CANON-CHANGELOG.md was not updated")
+ZERO_SHA = "0" * 40
+
+
+def changed_files():
+    """Files in this change set. Works for a pull request and for a direct push.
+
+    BASE_SHA is set by the workflow. On a push it may be empty or all zeros
+    (new branch), so fall back to the previous commit.
+    """
+    base = os.environ.get("BASE_SHA", "").strip()
+    if base and base != ZERO_SHA:
+        try:
+            out = subprocess.check_output(
+                ["git", "diff", "--name-only", f"{base}...HEAD"],
+                text=True, stderr=subprocess.DEVNULL)
+            return out.splitlines()
+        except (subprocess.CalledProcessError, OSError):
+            pass  # base is not in this clone (shallow or force push)
+    try:
+        out = subprocess.check_output(
+            ["git", "show", "--name-only", "--pretty=format:", "HEAD~1..HEAD"],
+            text=True, stderr=subprocess.DEVNULL)
+        return [line for line in out.splitlines() if line]
+    except (subprocess.CalledProcessError, OSError):
+        return []  # root commit: nothing to compare
+
+
+changed = changed_files()
+if any(c.startswith(CANON_DIRS) and not c.endswith("README.md") for c in changed) and "CANON-CHANGELOG.md" not in changed:
+    errors.append("canon content changed but CANON-CHANGELOG.md was not updated")
 
 if errors:
     print(f"{len(errors)} problem(s):")

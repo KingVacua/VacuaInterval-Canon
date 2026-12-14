@@ -14,3 +14,13 @@ Single source of truth for the VacuaInterval universe. Both the graphic novel an
 1. Canon changes go through pull requests approved by the owner.
 2. Every change gets a changelog entry listing affected comic issues and game content.
 3. Downstream repos (GraphicNovel, RiftWardens) read from here and never redefine canon locally.
+
+## What the check does, and does not do
+
+`scripts/ci_check.py` runs on every push and pull request. Rule 2 is checked
+against the files changed in that push or pull request.
+
+The content folders are empty: `characters/` holds only `_TEMPLATE.md`, and
+`factions/`, `timeline/` and `style-guide/` hold only README files. So a green
+check means the rules ran and found no problem. It does not mean any character
+or faction has passed review, because nothing has been written yet.

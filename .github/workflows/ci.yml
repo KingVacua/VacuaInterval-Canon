@@ -1,4 +1,4 @@
-# Purpose: Run canon entry, changelog, pairing and unit checks.
+# Purpose: Run canon entry, changelog, pairing, role, doc truth and unit checks.
 # State: live
 name: ci
 on:
@@ -36,6 +36,8 @@ jobs:
           ACTOR: ${{ github.event.pull_request.user.login || github.actor }}
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: python scripts/roles_check.py --actor "$ACTOR"
+      - name: Doc truth check
+        run: python scripts/doc_truth_check.py
       - name: Canon checks
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}

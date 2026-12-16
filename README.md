@@ -23,6 +23,9 @@ against the files changed in that push or pull request.
 `scripts/entry_check.py` checks every character and faction entry for required
 fields, unique valid character Canon IDs, matching file names and a changelog entry; empty folders and templates pass.
 
+`scripts/changelog_check.py` checks every dated changelog section for Date, Change, Affects comic, Affects game and Approved by lines, date order and named paths.
+`scripts/pairing_check.py` fails when a character or faction entry changes without a change to CANON-CHANGELOG.md.
+
 The content folders are empty: `characters/` holds only `_TEMPLATE.md`, and
 `factions/`, `timeline/` and `style-guide/` hold only README files. So a green
 check means the rules ran and found no problem. It does not mean any character

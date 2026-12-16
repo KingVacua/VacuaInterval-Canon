@@ -11,6 +11,13 @@ Newest first. Each entry lists what changed and what it affects downstream.
 
 ## 2026-12-16
 - Date: 2026-12-16
+- Change: Added scripts/canon_index.py to write docs/CANON-INDEX.md from entry files and the changelog, scripts/canon_index_check.py to keep it in step with the entries, and .github/workflows/canon-index.yml to regenerate it on main when a canon entry or the changelog changes. Added tests/test_canon_index.py, linked docs/CANON-INDEX.md from README.md, and allowed the canon form bot to update docs/CANON-INDEX.md in scripts/roles_check.py.
+- Affects comic: none yet (the index adds no canon)
+- Affects game: none yet (the index adds no canon)
+- Approved by: pending review
+
+## 2026-12-16
+- Date: 2026-12-16
 - Change: Added place template (templates/place.md), timeline event template (templates/timeline-event.md), places/README.md, PLC and EVT Canon IDs in scripts/canon_from_issue.py, entry_check.py, changelog_check.py, pairing_check.py and the phone form, plus tests and README updates. Place and timeline event entries now build drafts through the form.
 - Affects comic: none yet (no place or timeline event entries exist; future entries use templates/place.md and templates/timeline-event.md)
 - Affects game: none yet (future entries use the same scope tags)

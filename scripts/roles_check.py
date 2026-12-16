@@ -3,7 +3,7 @@
 
 Area map:
   characters/, factions/, places/, timeline/ -> lore.propose (writer or founder)
-  CANON-CHANGELOG.md                 -> lore.propose (writer or founder)
+  CANON-CHANGELOG.md, docs/CANON-INDEX.md -> lore.propose (writer or founder)
   style-guide/                       -> style.propose (artist or founder)
   roles.json                         -> * (founder only)
   .github/workflows/                 -> * (founder only)
@@ -27,6 +27,7 @@ AREA_PERMS = (
     ("places/", "lore.propose"),
     ("timeline/", "lore.propose"),
     ("CANON-CHANGELOG.md", "lore.propose"),
+    ("docs/CANON-INDEX.md", "lore.propose"),
     ("style-guide/", "style.propose"),
     ("roles.json", "*"),
     (".github/workflows/", "*"),

@@ -2,6 +2,8 @@
 
 Single source of truth for the VacuaInterval universe. Both the graphic novel and the multiplayer game (Rift Wardens) draw from this repo.
 
+See [docs/CANON-INDEX.md](docs/CANON-INDEX.md) for the generated list of every canon entry by type, with its status and summary.
+
 ## Structure
 | Path | Holds | Canon ID prefix |
 | --- | --- | --- |
@@ -33,9 +35,10 @@ entry for required fields, unique valid Canon IDs (`CHR`, `PLC` and `EVT`),
 matching file names and a changelog entry; empty folders and templates pass.
 
 `scripts/changelog_check.py` checks every dated changelog section for Date, Change, Affects comic, Affects game and Approved by lines, date order and named paths, files and Canon IDs.
+`scripts/canon_index_check.py` checks that `docs/CANON-INDEX.md` matches the canon entries and names no missing entry or stale ID.
 `scripts/pairing_check.py` fails when a character, faction, place or timeline event entry changes without a change to CANON-CHANGELOG.md.
 `scripts/roles_check.py` checks the changed files of a push or pull request against `roles.json`.
-Area map: `characters/`, `factions/`, `places/`, `timeline/` and `CANON-CHANGELOG.md` need writer, founder or the canon form bot; `style-guide/` needs artist or founder; `roles.json`, `.github/workflows/` and the rest of the repo need founder.
+Area map: `characters/`, `factions/`, `places/`, `timeline/`, `CANON-CHANGELOG.md` and `docs/CANON-INDEX.md` need writer, founder or the canon form bot; `style-guide/` needs artist or founder; `roles.json`, `.github/workflows/` and the rest of the repo need founder.
 
 The content folders are empty: `characters/` holds only `_TEMPLATE.md`, and
 `factions/`, `places/`, `timeline/` and `style-guide/` hold only README files. So a green

@@ -159,12 +159,33 @@ class TestCanonIndex(unittest.TestCase):
             root,
             "factions",
             "FCT-001.md",
-            entry_text("Faction One", "FCT-001", summary="Faction summary"),
+            entry_text("Faction One", "FCT-001", "draft", "Faction summary"),
         )
-        self.build(root, "--date", "2026-12-16")
+        text = self.build(root, "--date", "2026-12-16")
+        self.assertIn("## Factions (1)", text)
+        self.assertIn(
+            "FCT-001 | Faction One | draft | Faction summary", text
+        )
         result = self.run_check(root)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn("passed all checks", result.stdout)
+
+    def test_faction_without_id_shows_no_canon_id_under_needs_attention(self):
+        root = self.make_repo()
+        self.add_entry(
+            root,
+            "factions",
+            "faction-no-id.md",
+            entry_text("Faction No ID", None, "draft", "Faction summary"),
+        )
+        text = self.build(root, "--date", "2026-12-16")
+        self.assertIn("## Factions (1)", text)
+        self.assertIn("## Needs attention (1)", text)
+        self.assertIn(
+            "needs attention: factions/faction-no-id.md (no Canon ID)", text
+        )
+        result = self.run_check(root)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
     def test_stale_index_fails_check(self):
         root = self.make_repo()

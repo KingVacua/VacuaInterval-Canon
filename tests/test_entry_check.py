@@ -47,6 +47,8 @@ Alt-continuity: none
 
 FACTION_ENTRY = """# Faction One
 
+Status: draft
+Canon ID: FCT-001
 Name: Placeholder faction
 Ideology: Placeholder ideology
 Leadership: Placeholder leadership
@@ -160,6 +162,37 @@ class TestEntryCheck(unittest.TestCase):
         self.add_entry(root, "factions", "faction-one.md", FACTION_ENTRY)
         result = self.run_check(root)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("passed all checks", result.stdout)
+
+    def test_faction_without_canon_id_fails_with_one_line(self):
+        root = self.make_repo()
+        no_id = "\n".join(
+            line
+            for line in FACTION_ENTRY.splitlines()
+            if not line.startswith("Canon ID:")
+        ) + "\n"
+        self.add_entry(root, "factions", "faction-one.md", no_id)
+        result = self.run_check(root)
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        problem_lines = [
+            line
+            for line in result.stdout.splitlines()
+            if "factions/faction-one.md" in line
+        ]
+        self.assertEqual(len(problem_lines), 1, result.stdout)
+        self.assertIn("no Canon ID", problem_lines[0])
+
+    def test_duplicate_faction_id_fails(self):
+        root = self.make_repo()
+        self.add_entry(root, "factions", "faction-one.md", FACTION_ENTRY)
+        second = FACTION_ENTRY.replace("# Faction One", "# Faction Two")
+        self.add_entry(root, "factions", "faction-two.md", second)
+        result = self.run_check(root)
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("factions/faction-two.md", result.stdout)
+        self.assertIn("Canon ID", result.stdout)
+        self.assertIn("duplicate", result.stdout)
+        self.assertIn("FCT-001", result.stdout)
 
     def test_duplicate_id_fails(self):
         root = self.make_repo()

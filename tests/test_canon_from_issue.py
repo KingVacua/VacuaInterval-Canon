@@ -308,10 +308,13 @@ class TestCanonFromIssue(unittest.TestCase):
             root, make_event(body, number=9), github, today=DATE
         )
         self.assertTrue(result.startswith("opened:"), result)
-        entry = root / "factions" / "faction-one.md"
+        entry = root / "factions" / "FCT-001.md"
         self.assertTrue(entry.is_file())
+        self.assertFalse((root / "factions" / "faction-one.md").exists())
         text = entry.read_text(encoding="utf-8")
         self.assertIn("# Faction One", text)
+        self.assertIn("Status: draft", text)
+        self.assertIn("Canon ID: FCT-001", text)
         self.assertIn("Name: Faction One", text)
         self.assertIn("Ideology: Placeholder ideology", text)
         self.assertIn("Leadership: Placeholder leadership", text)
@@ -322,30 +325,70 @@ class TestCanonFromIssue(unittest.TestCase):
             "Characters that belong to it: Placeholder characters", text
         )
         self.assertNotIn("## Story", text)
-        self.assertNotIn("Canon ID", text)
         self.assertNotIn("LOCKED", text)
         self.assertIn("Enemies", github.pull_requests[0]["body"])
         self.assertIn(
-            "Added factions/faction-one.md.",
+            "Added factions/FCT-001.md for FCT-001.",
             github.commits[0]["files"]["CANON-CHANGELOG.md"],
         )
-        for script in ("entry_check.py", "changelog_check.py", "ci_check.py"):
-            check = self.run_script(root, script, base=base)
-            self.assertEqual(
-                check.returncode, 0, check.stdout + check.stderr
-            )
-        pairing = self.run_script(root, "pairing_check.py", base=base)
-        self.assertEqual(pairing.returncode, 0, pairing.stdout + pairing.stderr)
-        roles = self.run_script(
-            root,
-            "roles_check.py",
-            base=base,
-            actor="github-actions[bot]",
+        index_text = (root / "docs" / "CANON-INDEX.md").read_text(
+            encoding="utf-8"
         )
-        self.assertEqual(roles.returncode, 0, roles.stdout + roles.stderr)
+        self.assertIn("FCT-001 | Faction One | draft", index_text)
+        self.assertIn(
+            "docs/CANON-INDEX.md", github.commits[0]["files"]
+        )
+        self.assert_checks_pass(root, base)
+
+    def test_faction_form_without_canon_id_is_refused(self):
+        root, _base = self.copy_repo()
+        template = root / "templates" / "faction.md"
+        no_id_template = "\n".join(
+            line
+            for line in template.read_text(encoding="utf-8").splitlines()
+            if not line.startswith("Canon ID:")
+        ) + "\n"
+        template.write_text(no_id_template, encoding="utf-8")
+        github = FakeGitHub()
+        body = form_body(
+            Type="faction",
+            Name="Faction Two",
+            Summary="Placeholder summary",
+            Scope="",
+            **{
+                "Playable class (if any)": "",
+                "Alias / title": "",
+                "Role in the story": "",
+                "Ideology": "Placeholder ideology",
+                "Leadership": "",
+                "Territory": "",
+                "Allies": "",
+                "Enemies": "",
+                "Characters that belong to it": "",
+            },
+        )
+        result = canon_from_issue.process_issue(
+            root, make_event(body, number=10), github, today=DATE
+        )
+        self.assertTrue(result.startswith("refused:"), result)
+        self.assertEqual(github.commits, [])
+        self.assertEqual(github.pull_requests, [])
+        self.assertEqual(len(github.comments), 1)
+        self.assertIn("Canon ID", github.comments[0]["body"])
+        entries = [
+            path
+            for path in (root / "factions").glob("*.md")
+            if path.name.casefold() != "readme.md"
+        ]
+        self.assertEqual(entries, [])
 
     def assert_checks_pass(self, root, base):
-        for script in ("entry_check.py", "changelog_check.py", "ci_check.py"):
+        for script in (
+            "entry_check.py",
+            "changelog_check.py",
+            "canon_index_check.py",
+            "ci_check.py",
+        ):
             check = self.run_script(root, script, base=base)
             self.assertEqual(
                 check.returncode, 0, check.stdout + check.stderr

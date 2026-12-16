@@ -20,9 +20,10 @@ FIELD_RE = re.compile(
     r"\s*:\s*(.*?)\s*$",
     re.I,
 )
-CANON_ID_RE = re.compile(r"\b(?:CHR|PLC|EVT)-\d{3}\b")
+CANON_ID_RE = re.compile(r"\b(?:CHR|FCT|PLC|EVT)-\d{3}\b")
 ID_FOLDERS = (
     ("characters", "CHR"),
+    ("factions", "FCT"),
     ("places", "PLC"),
     ("timeline", "EVT"),
 )

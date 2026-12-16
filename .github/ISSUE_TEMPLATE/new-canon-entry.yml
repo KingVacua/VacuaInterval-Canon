@@ -6,7 +6,7 @@ body:
     id: entry_type
     attributes:
       label: Type
-      description: Pick character, faction, place or timeline event.
+      description: Pick character, faction, place or timeline event. The draft gets the next free Canon ID for its type (CHR, FCT, PLC or EVT).
       options:
         - character
         - faction

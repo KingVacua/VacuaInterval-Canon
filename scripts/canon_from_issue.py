@@ -34,6 +34,7 @@ from pathlib import Path
 SCRIPT_DIR = Path(__file__).resolve().parent
 if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
+import canon_index
 import entry_check
 
 OWNER = "KingVacua"
@@ -61,6 +62,21 @@ ENTRY_SPECS = {
             "alias / title": "alias",
             "role in the story": "role",
             "playable class (if any)": "playable_class",
+        },
+    },
+    "faction": {
+        "template": Path("templates/faction.md"),
+        "template_label": "templates/faction.md",
+        "folder": "factions",
+        "prefix": "FCT",
+        "fields": entry_check.FACTION_FIELDS,
+        "answer_keys": {
+            "ideology": "ideology",
+            "leadership": "leadership",
+            "territory": "territory",
+            "allies": "allies",
+            "enemies": "enemies",
+            "characters that belong to it": "characters_belong",
         },
     },
     "place": {
@@ -148,6 +164,7 @@ DATED_HEADING_RE = re.compile(r"^##\s+\d{4}-\d{2}-\d{2}(?:\s.*)?$")
 STEP_FILES = (
     ("entry check", "scripts/entry_check.py", False),
     ("changelog check", "scripts/changelog_check.py", False),
+    ("canon index check", "scripts/canon_index_check.py", False),
     ("pairing check", "scripts/pairing_check.py", True),
     ("role check", "scripts/roles_check.py", True),
     ("ci check", "scripts/ci_check.py", True),
@@ -254,7 +271,11 @@ def render_from_template(
 ):
     lines = []
     empty = []
-    known = {label.casefold() for label in allowed_labels}
+    known = {label.casefold() for label in allowed_labels} | {
+        "name",
+        "status",
+        "canon id",
+    }
     for raw_line in template_text.splitlines():
         if raw_line.startswith("# "):
             lines.append(f"# {name}")
@@ -269,7 +290,9 @@ def render_from_template(
             key = label.casefold()
             if key not in known:
                 continue
-            if key == "status":
+            if key == "name":
+                value = name
+            elif key == "status":
                 value = STATUS_DRAFT
             elif key == "canon id":
                 value = canon_id
@@ -287,25 +310,6 @@ def render_from_template(
             lines.append("")
     while lines and lines[-1] == "":
         lines.pop()
-    return "\n".join(lines) + "\n", empty
-
-
-def render_faction(name, fields):
-    lines = [f"# {name}", ""]
-    empty = []
-    lines.append(f"Name: {name}")
-    for label in entry_check.FACTION_FIELDS:
-        key = label.casefold()
-        if key == "name":
-            continue
-        answer_key = FACTION_ANSWER_KEYS.get(key)
-        answer = fields.get(answer_key, "").strip() if answer_key else ""
-        if answer:
-            value = answer
-        else:
-            value = OPEN
-            empty.append(label)
-        lines.append(f"{label}: {value}")
     return "\n".join(lines) + "\n", empty
 
 
@@ -428,42 +432,44 @@ def plan_entry(root, answers, today=None):
     except (TypeError, ValueError):
         raise Refusal("the date is not a real date.")
 
-    if entry_type == "faction":
-        canon_id = ""
-        entry_path = Path("factions") / f"{name_slug}.md"
-        if (root / entry_path).exists():
-            raise Refusal(
-                f"the name '{name}' already exists ({entry_path.as_posix()})."
-            )
-        fields = {
-            key: value_of(answers, key)
-            for key in FACTION_ANSWER_KEYS.values()
-        }
-        entry_text, empty_fields = render_faction(name, fields)
-    else:
-        spec = ENTRY_SPECS[entry_type]
-        template_path = root / spec["template"]
-        if not template_path.is_file():
-            raise Refusal(f"{spec['template_label']} is missing.")
-        canon_id = next_canon_id(root, spec["prefix"], spec["folder"])
-        entry_path = Path(spec["folder"]) / f"{canon_id}.md"
-        if (root / entry_path).exists():
-            raise Refusal(
-                f"the entry file '{entry_path.as_posix()}' already exists."
-            )
-        template_text = template_path.read_text(encoding="utf-8")
-        fields = {
-            key: value_of(answers, key)
-            for key in spec["answer_keys"].values()
-        }
-        entry_text, empty_fields = render_from_template(
-            template_text,
-            name,
-            canon_id,
-            fields,
-            spec["fields"],
-            spec["answer_keys"],
+    spec = ENTRY_SPECS[entry_type]
+    template_path = root / spec["template"]
+    if not template_path.is_file():
+        raise Refusal(f"{spec['template_label']} is missing.")
+    canon_id = next_canon_id(root, spec["prefix"], spec["folder"])
+    if entry_type == "faction" and not re.fullmatch(r"FCT-(?!000)\d{3}", canon_id):
+        raise Refusal(
+            "a faction draft needs a valid Canon ID like FCT-001."
         )
+    entry_path = Path(spec["folder"]) / f"{canon_id}.md"
+    if (root / entry_path).exists():
+        raise Refusal(
+            f"the entry file '{entry_path.as_posix()}' already exists."
+        )
+    template_text = template_path.read_text(encoding="utf-8")
+    fields = {
+        key: value_of(answers, key)
+        for key in spec["answer_keys"].values()
+    }
+    entry_text, empty_fields = render_from_template(
+        template_text,
+        name,
+        canon_id,
+        fields,
+        spec["fields"],
+        spec["answer_keys"],
+    )
+    if entry_type == "faction":
+        id_match = re.search(r"^Canon ID:\s*(\S+)\s*$", entry_text, re.M)
+        if (
+            not id_match
+            or id_match.group(1) != canon_id
+            or not re.fullmatch(r"FCT-(?!000)\d{3}", id_match.group(1))
+        ):
+            raise Refusal(
+                "a faction draft needs a valid Canon ID like FCT-001 "
+                "(add Canon ID: FCT-### to templates/faction.md)."
+            )
 
     changelog_path = root / CHANGELOG_NAME
     if not changelog_path.is_file():
@@ -541,7 +547,14 @@ def git(root, *args):
 
 def local_commit(root, plan, issue_number):
     base_sha = git(root, "rev-parse", "HEAD")
-    git(root, "add", "--", plan["path"], CHANGELOG_NAME)
+    git(
+        root,
+        "add",
+        "--",
+        plan["path"],
+        CHANGELOG_NAME,
+        canon_index.INDEX_REL.as_posix(),
+    )
     git(
         root,
         "commit",
@@ -773,6 +786,11 @@ def process_issue(root, event, github, repo=None, owner=OWNER, today=None):
         return "refused: entry file exists"
     changelog_path = root / CHANGELOG_NAME
     changelog_path.write_text(plan["changelog_text"], encoding="utf-8")
+    index_path = root / canon_index.INDEX_REL
+    index_path.parent.mkdir(parents=True, exist_ok=True)
+    index_path.write_text(
+        canon_index.build_index_text(root, plan["today"]), encoding="utf-8"
+    )
     try:
         base_sha = local_commit(root, plan, number)
     except RuntimeError as error:
@@ -791,6 +809,7 @@ def process_issue(root, event, github, repo=None, owner=OWNER, today=None):
     files = {
         plan["path"]: plan["entry_text"],
         CHANGELOG_NAME: plan["changelog_text"],
+        canon_index.INDEX_REL.as_posix(): index_path.read_text(encoding="utf-8"),
     }
     github.commit_files(
         repo,
@@ -861,4 +880,4 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    main()

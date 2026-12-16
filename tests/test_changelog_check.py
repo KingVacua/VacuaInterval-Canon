@@ -41,6 +41,9 @@ class TestChangelogCheck(unittest.TestCase):
             (root / "characters" / "entry-one.md").write_text(
                 "# Entry One\n\nCanon ID: CHR-001\n", encoding="utf-8"
             )
+            (root / "factions" / "FCT-001.md").write_text(
+                "# Faction One\n\nCanon ID: FCT-001\n", encoding="utf-8"
+            )
             (root / "places" / "PLC-001.md").write_text(
                 "# Place One\n\nCanon ID: PLC-001\n", encoding="utf-8"
             )
@@ -154,6 +157,22 @@ class TestChangelogCheck(unittest.TestCase):
                 self.assertEqual(result.returncode, 1)
                 self.assertIn(missing, result.stdout)
                 self.assertIn("has no entry", result.stdout)
+
+    def test_faction_id_passes_and_is_checked(self):
+        good = GOOD_CHANGELOG.replace(
+            "Added characters/entry-one.md for CHR-001.",
+            "Added factions/FCT-001.md for FCT-001.",
+        )
+        result = self.run_check(self.make_repo(good))
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        bad = GOOD_CHANGELOG.replace(
+            "Added characters/entry-one.md for CHR-001.",
+            "Added factions/FCT-001.md for FCT-999.",
+        )
+        result = self.run_check(self.make_repo(bad))
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("FCT-999", result.stdout)
+        self.assertIn("has no entry", result.stdout)
 
     def test_empty_repo_and_template_pass(self):
         root = self.make_repo(

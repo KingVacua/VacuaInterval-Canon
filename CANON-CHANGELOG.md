@@ -11,6 +11,13 @@ Newest first. Each entry lists what changed and what it affects downstream.
 
 ## 2026-12-16
 - Date: 2026-12-16
+- Change: Gave factions a Canon ID in templates/faction.md (FCT-###), updated the factions row in README.md and factions/README.md, made scripts/canon_from_issue.py build faction drafts from templates/faction.md with a valid FCT ID and regenerate docs/CANON-INDEX.md, and updated scripts/entry_check.py, scripts/canon_index.py and scripts/changelog_check.py so a missing or duplicate faction Canon ID fails or shows under Needs attention. Updated .github/ISSUE_TEMPLATE/new-canon-entry.yml wording and tests in tests/test_entry_check.py, tests/test_canon_index.py, tests/test_canon_from_issue.py and tests/test_changelog_check.py.
+- Affects comic: none yet (no faction entries exist; future faction entries carry FCT-###)
+- Affects game: none yet (same)
+- Approved by: pending review
+
+## 2026-12-16
+- Date: 2026-12-16
 - Change: Added scripts/canon_index.py to write docs/CANON-INDEX.md from entry files and the changelog, scripts/canon_index_check.py to keep it in step with the entries, and .github/workflows/canon-index.yml to regenerate it on main when a canon entry or the changelog changes. Added tests/test_canon_index.py, linked docs/CANON-INDEX.md from README.md, and allowed the canon form bot to update docs/CANON-INDEX.md in scripts/roles_check.py.
 - Affects comic: none yet (the index adds no canon)
 - Affects game: none yet (the index adds no canon)

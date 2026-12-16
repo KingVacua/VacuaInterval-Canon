@@ -173,7 +173,8 @@ class TestRolesCheck(unittest.TestCase):
             "area 'style-guide/' needs 'style.propose'", result.stdout
         )
         self.assertIn(
-            "FixtureWriter (role 'writer') may not change it", result.stdout
+            "actor 'FixtureWriter' (role 'writer') may not change it",
+            result.stdout,
         )
         self.assertIn("FixtureArtist (artist)", result.stdout)
         self.assertIn("FixtureOwner (founder)", result.stdout)

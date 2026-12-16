@@ -17,7 +17,7 @@ Single source of truth for the VacuaInterval universe. Both the graphic novel an
 
 ## What the check does, and does not do
 
-`scripts/ci_check.py` runs on every push and pull request. Rule 2 is checked
+`scripts/ci_check.py` runs on pushes to main and pull requests. Rule 2 is checked
 against the files changed in that push or pull request.
 
 `scripts/entry_check.py` checks every character and faction entry for required
@@ -32,3 +32,10 @@ The content folders are empty: `characters/` holds only `_TEMPLATE.md`, and
 `factions/`, `timeline/` and `style-guide/` hold only README files. So a green
 check means the rules ran and found no problem. It does not mean any character
 or faction has passed review, because nothing has been written yet.
+
+`scripts/doc_truth_check.py` exists so the README, docs and workflow comments do
+not drift from the repo as it grows. It checks that files and scripts named in
+the docs exist, documented commands run with `--help`, stated test and check
+counts match the repo, and named workflows exist in `.github/workflows/`. A
+stated test count may be off by up to two tests. Fix the docs in the same change
+that changes the fact.

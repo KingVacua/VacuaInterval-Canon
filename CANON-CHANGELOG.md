@@ -11,6 +11,13 @@ Newest first. Each entry lists what changed and what it affects downstream.
 
 ## 2026-12-16
 - Date: 2026-12-16
+- Change: Gave timeline events optional Date, Order and Caused by fields in templates/timeline-event.md, README.md, timeline/README.md and .github/ISSUE_TEMPLATE/new-canon-entry.yml. Updated scripts/canon_from_issue.py to keep filled fields and omit blank ones, with one comment on a wrong date or event ID. Updated scripts/entry_check.py to check the optional fields and scripts/canon_cross_check.py to read them, compare dates and catch a repeated Order. Updated tests in tests/test_canon_from_issue.py, tests/test_entry_check.py and tests/test_canon_cross_check.py.
+- Affects comic: none yet (no timeline event entries exist; future timeline events can carry Date, Order and Caused by)
+- Affects game: none yet (same)
+- Approved by: pending review
+
+## 2026-12-16
+- Date: 2026-12-16
 - Change: Gave factions a Canon ID in templates/faction.md (FCT-###), updated the factions row in README.md and factions/README.md, made scripts/canon_from_issue.py build faction drafts from templates/faction.md with a valid FCT ID and regenerate docs/CANON-INDEX.md, and updated scripts/entry_check.py, scripts/canon_index.py and scripts/changelog_check.py so a missing or duplicate faction Canon ID fails or shows under Needs attention. Updated .github/ISSUE_TEMPLATE/new-canon-entry.yml wording and tests in tests/test_entry_check.py, tests/test_canon_index.py, tests/test_canon_from_issue.py and tests/test_changelog_check.py.
 - Affects comic: none yet (no faction entries exist; future faction entries carry FCT-###)
 - Affects game: none yet (same)

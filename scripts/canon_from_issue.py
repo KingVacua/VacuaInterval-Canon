@@ -43,14 +43,59 @@ FORM_LABEL = "canon-entry"
 BASE_BRANCH = "main"
 STATUS_DRAFT = "draft"
 OPEN = "OPEN"
-TEMPLATE_REL = Path("characters/_TEMPLATE.md")
 CHANGELOG_NAME = "CANON-CHANGELOG.md"
 API = "https://api.github.com"
 
 TYPE_CHOICES = ("character", "faction", "place", "timeline event")
-SUPPORTED_TYPES = ("character", "faction")
 SCOPES = ("shared", "book-only", "game-only")
 CLASSES = ("Vanguard", "Weaver", "Sentinel", "Cipher", "none")
+ENTRY_SPECS = {
+    "character": {
+        "template": Path("characters/_TEMPLATE.md"),
+        "template_label": "characters/_TEMPLATE.md",
+        "folder": "characters",
+        "prefix": "CHR",
+        "fields": entry_check.CHARACTER_FIELDS,
+        "answer_keys": {
+            "scope": "scope",
+            "alias / title": "alias",
+            "role in the story": "role",
+            "playable class (if any)": "playable_class",
+        },
+    },
+    "place": {
+        "template": Path("templates/place.md"),
+        "template_label": "templates/place.md",
+        "folder": "places",
+        "prefix": "PLC",
+        "fields": entry_check.PLACE_FIELDS,
+        "answer_keys": {
+            "scope": "scope",
+            "alias / title": "alias",
+            "role in the story": "role",
+            "territory": "territory",
+        },
+    },
+    "timeline event": {
+        "template": Path("templates/timeline-event.md"),
+        "template_label": "templates/timeline-event.md",
+        "folder": "timeline",
+        "prefix": "EVT",
+        "fields": entry_check.TIMELINE_EVENT_FIELDS,
+        "answer_keys": {
+            "scope": "scope",
+            "alias / title": "alias",
+            "role in the story": "role",
+        },
+    },
+}
+MISSING_FIELD_NOTES = {
+    "place": "The repo has no field yet for place type or size. That "
+    "information is marked OPEN until a field exists.",
+    "timeline event": "The repo has no field yet for the event date or its "
+    "order in the timeline. That information is marked OPEN until a field "
+    "exists.",
+}
 
 FORM_HEADINGS = {
     "type": "type",
@@ -86,13 +131,6 @@ FIELD_LABELS = {
     "draft": "Draft",
 }
 
-CHARACTER_ANSWER_KEYS = {
-    "scope": "scope",
-    "alias / title": "alias",
-    "role in the story": "role",
-    "playable class (if any)": "playable_class",
-}
-
 FACTION_ANSWER_KEYS = {
     "ideology": "ideology",
     "leadership": "leadership",
@@ -106,7 +144,6 @@ FIELD_RE = re.compile(
     r"^(\s*(?:[-*]\s*)?)([A-Za-z][A-Za-z0-9 /(),.\-]*?):\s*(.*?)\s*$"
 )
 HEADING_RE = re.compile(r"^###\s+(.+?)\s*$")
-ID_RE = re.compile(r"^Canon ID:\s*CHR-(\d{3})\s*$", re.M)
 DATED_HEADING_RE = re.compile(r"^##\s+\d{4}-\d{2}-\d{2}(?:\s.*)?$")
 STEP_FILES = (
     ("entry check", "scripts/entry_check.py", False),
@@ -164,7 +201,7 @@ def draft_ticked(raw):
 
 def existing_entries(root):
     found = []
-    for folder in ("characters", "factions"):
+    for folder in ("characters", "factions", "places", "timeline"):
         for path in entry_check.entry_files(root, folder):
             text = path.read_text(encoding="utf-8", errors="replace")
             title = entry_check.title_of(text).strip() or path.stem
@@ -187,35 +224,37 @@ def find_duplicate(root, name):
     return None
 
 
-def next_canon_id(root):
-    folder = root / "characters"
+def next_canon_id(root, prefix, folder_name):
+    folder = root / folder_name
     used = set()
-    if folder.is_dir():
-        for path in entry_check.entry_files(root, "characters"):
-            text = path.read_text(encoding="utf-8", errors="replace")
-            for match in ID_RE.finditer(text):
-                number = int(match.group(1))
-                if number > 0:
-                    used.add(number)
-            stem_match = re.fullmatch(r"CHR-(\d{3})", path.stem)
-            if stem_match:
-                used.add(int(stem_match.group(1)))
+    id_re = re.compile(rf"^Canon ID:\s*{prefix}-(\d{{3}})\s*$", re.M)
+    for path in entry_check.entry_files(root, folder_name):
+        text = path.read_text(encoding="utf-8", errors="replace")
+        for match in id_re.finditer(text):
+            number = int(match.group(1))
+            if number > 0:
+                used.add(number)
+        stem_match = re.fullmatch(rf"{prefix}-(\d{{3}})", path.stem)
+        if stem_match:
+            used.add(int(stem_match.group(1)))
     number = max(used) + 1 if used else 1
     while number <= 999 and (
-        number in used or (folder / f"CHR-{number:03d}.md").exists()
+        number in used or (folder / f"{prefix}-{number:03d}.md").exists()
     ):
         number += 1
     if number > 999:
         raise Refusal(
-            "no free Canon ID is left (CHR-001 to CHR-999 are used)."
+            f"no free Canon ID is left ({prefix}-001 to {prefix}-999 are used)."
         )
-    return f"CHR-{number:03d}"
+    return f"{prefix}-{number:03d}"
 
 
-def render_character(template_text, name, canon_id, fields):
+def render_from_template(
+    template_text, name, canon_id, fields, allowed_labels, answer_keys
+):
     lines = []
     empty = []
-    known = {label.casefold() for label in entry_check.CHARACTER_FIELDS}
+    known = {label.casefold() for label in allowed_labels}
     for raw_line in template_text.splitlines():
         if raw_line.startswith("# "):
             lines.append(f"# {name}")
@@ -235,7 +274,7 @@ def render_character(template_text, name, canon_id, fields):
             elif key == "canon id":
                 value = canon_id
             else:
-                answer_key = CHARACTER_ANSWER_KEYS.get(key)
+                answer_key = answer_keys.get(key)
                 answer = fields.get(answer_key, "").strip() if answer_key else ""
                 if answer:
                     value = answer
@@ -271,7 +310,7 @@ def render_faction(name, fields):
 
 
 def plan_changelog(text, today, entry_path, canon_id, entry_type):
-    if entry_type == "character":
+    if canon_id:
         change = f"Added {entry_path} for {canon_id}."
     else:
         change = f"Added {entry_path}."
@@ -327,8 +366,6 @@ def plan_entry(root, answers, today=None):
         raise Refusal(
             "field 'Type' must be character, faction, place or timeline event."
         )
-    if entry_type not in SUPPORTED_TYPES:
-        raise Refusal("place and timeline event entries are not ready yet.")
     name = required_text(answers, "name")
     summary = required_text(answers, "summary")
     if not draft_ticked(answers.get("draft")):
@@ -339,7 +376,12 @@ def plan_entry(root, answers, today=None):
     if not name_slug:
         raise Refusal("field 'Name' must contain at least one letter or number.")
 
-    if entry_type == "character":
+    if entry_type == "faction":
+        for key in FACTION_ANSWER_KEYS.values():
+            value = value_of(answers, key)
+            if value and ("\n" in value or "\r" in value):
+                raise Refusal(f"field '{FIELD_LABELS[key]}' must be one line.")
+    else:
         scope = value_of(answers, "scope")
         if not scope:
             raise Refusal("required field 'Scope' is missing or empty.")
@@ -349,24 +391,28 @@ def plan_entry(root, answers, today=None):
             raise Refusal(
                 "field 'Scope' must be shared, book-only or game-only."
             )
-        playable = value_of(answers, "playable_class")
-        if not playable:
-            raise Refusal(
-                "required field 'Playable class (if any)' is missing or empty."
-            )
-        if "\n" in playable or "\r" in playable:
-            raise Refusal("field 'Playable class (if any)' must be one line.")
-        if playable not in CLASSES:
-            raise Refusal(
-                "field 'Playable class (if any)' must be Vanguard, Weaver, "
-                "Sentinel, Cipher or none."
-            )
-        for key in ("alias", "role"):
-            value = value_of(answers, key)
-            if value and ("\n" in value or "\r" in value):
-                raise Refusal(f"field '{FIELD_LABELS[key]}' must be one line.")
-    else:
-        for key in FACTION_ANSWER_KEYS.values():
+        if entry_type == "character":
+            playable = value_of(answers, "playable_class")
+            if not playable:
+                raise Refusal(
+                    "required field 'Playable class (if any)' is missing or "
+                    "empty."
+                )
+            if "\n" in playable or "\r" in playable:
+                raise Refusal(
+                    "field 'Playable class (if any)' must be one line."
+                )
+            if playable not in CLASSES:
+                raise Refusal(
+                    "field 'Playable class (if any)' must be Vanguard, Weaver, "
+                    "Sentinel, Cipher or none."
+                )
+        optional_keys = {
+            "character": ("alias", "role"),
+            "place": ("alias", "role", "territory"),
+            "timeline event": ("alias", "role"),
+        }[entry_type]
+        for key in optional_keys:
             value = value_of(answers, key)
             if value and ("\n" in value or "\r" in value):
                 raise Refusal(f"field '{FIELD_LABELS[key]}' must be one line.")
@@ -382,25 +428,7 @@ def plan_entry(root, answers, today=None):
     except (TypeError, ValueError):
         raise Refusal("the date is not a real date.")
 
-    if entry_type == "character":
-        template_path = root / TEMPLATE_REL
-        if not template_path.is_file():
-            raise Refusal("characters/_TEMPLATE.md is missing.")
-        canon_id = next_canon_id(root)
-        entry_path = Path("characters") / f"{canon_id}.md"
-        if (root / entry_path).exists():
-            raise Refusal(
-                f"the entry file '{entry_path.as_posix()}' already exists."
-            )
-        template_text = template_path.read_text(encoding="utf-8")
-        fields = {
-            key: value_of(answers, key)
-            for key in ("scope", "playable_class", "alias", "role")
-        }
-        entry_text, empty_fields = render_character(
-            template_text, name, canon_id, fields
-        )
-    else:
+    if entry_type == "faction":
         canon_id = ""
         entry_path = Path("factions") / f"{name_slug}.md"
         if (root / entry_path).exists():
@@ -412,6 +440,30 @@ def plan_entry(root, answers, today=None):
             for key in FACTION_ANSWER_KEYS.values()
         }
         entry_text, empty_fields = render_faction(name, fields)
+    else:
+        spec = ENTRY_SPECS[entry_type]
+        template_path = root / spec["template"]
+        if not template_path.is_file():
+            raise Refusal(f"{spec['template_label']} is missing.")
+        canon_id = next_canon_id(root, spec["prefix"], spec["folder"])
+        entry_path = Path(spec["folder"]) / f"{canon_id}.md"
+        if (root / entry_path).exists():
+            raise Refusal(
+                f"the entry file '{entry_path.as_posix()}' already exists."
+            )
+        template_text = template_path.read_text(encoding="utf-8")
+        fields = {
+            key: value_of(answers, key)
+            for key in spec["answer_keys"].values()
+        }
+        entry_text, empty_fields = render_from_template(
+            template_text,
+            name,
+            canon_id,
+            fields,
+            spec["fields"],
+            spec["answer_keys"],
+        )
 
     changelog_path = root / CHANGELOG_NAME
     if not changelog_path.is_file():
@@ -454,6 +506,10 @@ def pull_request_body(plan, issue_number, check_names):
         lines.extend(f"- {label}" for label in empty)
     else:
         lines.append("Fields left empty: none.")
+    note = MISSING_FIELD_NOTES.get(plan["type"])
+    if note:
+        lines.append("")
+        lines.append("Note: " + note)
     lines.append("")
     lines.append("Checks passed: " + ", ".join(check_names) + ".")
     return "\n".join(lines) + "\n"

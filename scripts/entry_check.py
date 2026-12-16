@@ -1,10 +1,13 @@
 #!/usr/bin/env python3
-"""Check canon entries under characters/ and factions/. Exit 1 on failure.
+"""Check canon entries under characters/, factions/, places/ and timeline/.
 
 Characters use the required fields from characters/_TEMPLATE.md and a unique
 Canon ID like CHR-001. Factions use the fields listed in factions/README.md
-and the file name without .md as the faction name. Every entry must be
-recorded in CANON-CHANGELOG.md. Template files and README files are skipped.
+and the file name without .md as the faction name. Places use the fields from
+templates/place.md and a unique Canon ID like PLC-001. Timeline events use the
+fields from templates/timeline-event.md and a unique Canon ID like EVT-001.
+Every entry must be recorded in CANON-CHANGELOG.md. Template files and README
+files are skipped.
 """
 import re
 import sys
@@ -50,8 +53,44 @@ FACTION_FIELDS = (
     "Enemies",
     "Characters that belong to it",
 )
-ID_RE = re.compile(r"^CHR-\d{3}$")
-TEMPLATE_ID = "CHR-000"
+PLACE_FIELDS = (
+    "Status",
+    "Canon ID",
+    "Scope",
+    "Reveal",
+    "Alt-continuity",
+    "Alias / title",
+    "Role in the story",
+    "Origin",
+    "Key relationships",
+    "Territory",
+    "First appearance (issue / page)",
+    "Silhouette and palette",
+    "Signature props / costume",
+    "Reference art path",
+    "Voice / sound cues",
+    "Must never",
+    "Open questions",
+    "Spoiler-sensitive facts (what must not be revealed before the Reveal date)",
+)
+TIMELINE_EVENT_FIELDS = (
+    "Status",
+    "Canon ID",
+    "Scope",
+    "Reveal",
+    "Alt-continuity",
+    "Alias / title",
+    "Role in the story",
+    "Origin",
+    "Motivation",
+    "Key relationships",
+    "First appearance (issue / page)",
+    "Reference art path",
+    "Voice / sound cues",
+    "Must never",
+    "Open questions",
+    "Spoiler-sensitive facts (what must not be revealed before the Reveal date)",
+)
 STATUSES = {"draft", "approved", "retired"}
 SCOPES = {"shared", "book-only", "game-only"}
 CLASSES = {"Vanguard", "Weaver", "Sentinel", "Cipher", "none"}
@@ -139,15 +178,27 @@ def check_file_name(rel, path, title, canon_id, errors):
         )
 
 
-def check_character(root, path, changelog_text, seen_ids, errors):
-    rel = path.relative_to(root).as_posix()
-    text = path.read_text(encoding="utf-8", errors="replace")
-    fields = parse_fields(text)
-    for section in CHARACTER_SECTIONS:
-        if not re.search(rf"^{re.escape(section)}\s*$", text, re.M):
-            errors.append(f"{rel}: section '{section}' is missing")
-    check_required_fields(fields, rel, CHARACTER_FIELDS, errors)
+def check_canon_id(rel, canon_id, prefix, template_id, seen_ids, errors):
+    if not canon_id:
+        return
+    if canon_id == template_id:
+        errors.append(
+            f"{rel}: field 'Canon ID' must not be {template_id} (template placeholder)"
+        )
+    elif not re.fullmatch(rf"{prefix}-\d{{3}}", canon_id):
+        errors.append(
+            f"{rel}: field 'Canon ID' value '{canon_id}' must look like {prefix}-001"
+        )
+    elif canon_id in seen_ids:
+        errors.append(
+            f"{rel}: field 'Canon ID' value '{canon_id}' is a duplicate "
+            f"(also in {seen_ids[canon_id]})"
+        )
+    else:
+        seen_ids[canon_id] = rel
 
+
+def check_status_scope(fields, rel, errors):
     status = field_value(fields, "Status")
     if status and status not in STATUSES:
         errors.append(
@@ -158,34 +209,55 @@ def check_character(root, path, changelog_text, seen_ids, errors):
         errors.append(
             f"{rel}: field 'Scope' value '{scope}' must be shared, book-only or game-only"
         )
-    playable = field_value(fields, "Playable class (if any)")
+
+
+def check_typed_entry(root, path, changelog_text, seen_ids, fields, prefix, template_id, errors):
+    rel = path.relative_to(root).as_posix()
+    text = path.read_text(encoding="utf-8", errors="replace")
+    parsed = parse_fields(text)
+    for section in CHARACTER_SECTIONS:
+        if not re.search(rf"^{re.escape(section)}\s*$", text, re.M):
+            errors.append(f"{rel}: section '{section}' is missing")
+    check_required_fields(parsed, rel, fields, errors)
+    check_status_scope(parsed, rel, errors)
+    canon_id = field_value(parsed, "Canon ID")
+    check_canon_id(rel, canon_id, prefix, template_id, seen_ids, errors)
+    title = title_of(text)
+    check_file_name(rel, path, title, canon_id, errors)
+    check_changelog(rel, path.stem, canon_id, changelog_text, errors)
+    return parsed
+
+
+def check_character(root, path, changelog_text, seen_ids, errors):
+    parsed = check_typed_entry(
+        root, path, changelog_text, seen_ids, CHARACTER_FIELDS, "CHR", "CHR-000", errors
+    )
+    playable = field_value(parsed, "Playable class (if any)")
     if playable and playable not in CLASSES:
+        rel = path.relative_to(root).as_posix()
         errors.append(
             f"{rel}: field 'Playable class (if any)' value '{playable}' must be "
             "Vanguard, Weaver, Sentinel, Cipher or none"
         )
 
-    canon_id = field_value(fields, "Canon ID")
-    if canon_id:
-        if canon_id == TEMPLATE_ID:
-            errors.append(
-                f"{rel}: field 'Canon ID' must not be CHR-000 (template placeholder)"
-            )
-        elif not ID_RE.fullmatch(canon_id):
-            errors.append(
-                f"{rel}: field 'Canon ID' value '{canon_id}' must look like CHR-001"
-            )
-        elif canon_id in seen_ids:
-            errors.append(
-                f"{rel}: field 'Canon ID' value '{canon_id}' is a duplicate "
-                f"(also in {seen_ids[canon_id]})"
-            )
-        else:
-            seen_ids[canon_id] = rel
 
-    title = title_of(text)
-    check_file_name(rel, path, title, canon_id, errors)
-    check_changelog(rel, path.stem, canon_id, changelog_text, errors)
+def check_place(root, path, changelog_text, seen_ids, errors):
+    check_typed_entry(
+        root, path, changelog_text, seen_ids, PLACE_FIELDS, "PLC", "PLC-000", errors
+    )
+
+
+def check_timeline_event(root, path, changelog_text, seen_ids, errors):
+    check_typed_entry(
+        root,
+        path,
+        changelog_text,
+        seen_ids,
+        TIMELINE_EVENT_FIELDS,
+        "EVT",
+        "EVT-000",
+        errors,
+    )
 
 
 def check_faction(root, path, changelog_text, errors):
@@ -215,6 +287,10 @@ def main():
         check_character(root, path, changelog_text, seen_ids, errors)
     for path in entry_files(root, "factions"):
         check_faction(root, path, changelog_text, errors)
+    for path in entry_files(root, "places"):
+        check_place(root, path, changelog_text, seen_ids, errors)
+    for path in entry_files(root, "timeline"):
+        check_timeline_event(root, path, changelog_text, seen_ids, errors)
 
     if errors:
         print(f"{len(errors)} problem(s):")

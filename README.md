@@ -37,6 +37,9 @@ matching file names and a changelog entry; empty folders and templates pass.
 
 `scripts/changelog_check.py` checks every dated changelog section for Date, Change, Affects comic, Affects game and Approved by lines, date order and named paths, files and Canon IDs.
 `scripts/canon_index_check.py` checks that `docs/CANON-INDEX.md` matches the canon entries and names no missing entry or stale ID.
+`scripts/canon_cross_check.py` compares every character, faction, place and timeline entry with the others: every ID named in an entry must be owned by an entry, two entries may not use the same name with different IDs, a timeline event may not be dated or ordered before the event it names as its cause, and a place chain may not loop back to itself.
+The `cross-check` job stops a merge when it finds a missing ID or a duplicate name with two IDs.
+The `cross-check` job only warns, and asks for a look, when it finds an out-of-order timeline event or a looping place chain.
 `scripts/pairing_check.py` fails when a character, faction, place or timeline event entry changes without a change to CANON-CHANGELOG.md.
 `scripts/roles_check.py` checks the changed files of a push or pull request against `roles.json`.
 Area map: `characters/`, `factions/`, `places/`, `timeline/`, `CANON-CHANGELOG.md` and `docs/CANON-INDEX.md` need writer, founder or the canon form bot; `style-guide/` needs artist or founder; `roles.json`, `.github/workflows/` and the rest of the repo need founder.

@@ -54,10 +54,11 @@ Untagged entries are treated as `[shared]` only after the owner approves them. A
 
 ## 6. Precedence when sources conflict
 
-1. Canon repo, approved entries
-2. Published graphic novel pages
-3. Shipped game content
-4. Drafts in any repo
+1. LOCKED facts in `canon/BRAIN.md` in `KingVacua/VacuaInterval`
+2. Approved entries in this repo
+3. Published graphic novel pages
+4. Shipped game content
+5. Drafts in any repo
 
 The owner (Vacua) resolves disputes and records the outcome in CANON-CHANGELOG.md.
 

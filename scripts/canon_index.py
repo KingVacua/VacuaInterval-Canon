@@ -7,8 +7,9 @@ count for each type, one line per entry with its Canon ID, name, status and the
 first line of its summary, and the totals and generated date at the top.
 
 It reads only what is in the files. A missing summary prints 'no summary' and
-is counted at the bottom as a line to fill. A malformed Canon ID is listed at
-the bottom as needs attention with the file name and is never repaired.
+is counted at the bottom as a line to fill. A missing or malformed Canon ID is
+listed at the bottom as needs attention with the file name and the reason, and
+is never repaired.
 """
 from __future__ import annotations
 
@@ -207,10 +208,14 @@ def build_index_text(root, today=None):
     )
     lines.append(f"## Needs attention ({len(attention)})")
     for entry in attention:
-        raw_id = entry["id"] or "missing"
-        lines.append(
-            f"- needs attention: {entry['rel']} (Canon ID: {raw_id})"
-        )
+        if not entry["id"]:
+            lines.append(
+                f"- needs attention: {entry['rel']} (no Canon ID)"
+            )
+        else:
+            lines.append(
+                f"- needs attention: {entry['rel']} (Canon ID: {entry['id']})"
+            )
     return "\n".join(lines).rstrip("\n") + "\n"
 
 

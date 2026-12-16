@@ -2,8 +2,8 @@
 """Check canon entries under characters/, factions/, places/ and timeline/.
 
 Characters use the required fields from characters/_TEMPLATE.md and a unique
-Canon ID like CHR-001. Factions use the fields listed in factions/README.md
-and the file name without .md as the faction name. Places use the fields from
+Canon ID like CHR-001. Factions use the fields from templates/faction.md and a
+unique Canon ID like FCT-001. Places use the fields from
 templates/place.md and a unique Canon ID like PLC-001. Timeline events use the
 fields from templates/timeline-event.md and a unique Canon ID like EVT-001.
 Every entry must be recorded in CANON-CHANGELOG.md. Template files and README
@@ -45,6 +45,7 @@ CHARACTER_FIELDS = (
     "Spoiler-sensitive facts (what must not be revealed before the Reveal date)",
 )
 FACTION_FIELDS = (
+    "Canon ID",
     "Name",
     "Ideology",
     "Leadership",
@@ -260,14 +261,21 @@ def check_timeline_event(root, path, changelog_text, seen_ids, errors):
     )
 
 
-def check_faction(root, path, changelog_text, errors):
+def check_faction(root, path, changelog_text, seen_ids, errors):
     rel = path.relative_to(root).as_posix()
     text = path.read_text(encoding="utf-8", errors="replace")
     fields = parse_fields(text)
-    check_required_fields(fields, rel, FACTION_FIELDS, errors)
-    title = title_of(text)
-    check_file_name(rel, path, title, "", errors)
-    check_changelog(rel, path.stem, "", changelog_text, errors)
+    required = [label for label in FACTION_FIELDS if label != "Canon ID"]
+    check_required_fields(fields, rel, required, errors)
+    check_status_scope(fields, rel, errors)
+    canon_id = field_value(fields, "Canon ID")
+    if not canon_id:
+        errors.append(f"{rel}: no Canon ID")
+    else:
+        check_canon_id(rel, canon_id, "FCT", "FCT-000", seen_ids, errors)
+        title = title_of(text)
+        check_file_name(rel, path, title, canon_id, errors)
+    check_changelog(rel, path.stem, canon_id, changelog_text, errors)
 
 
 def main():
@@ -286,7 +294,7 @@ def main():
     for path in entry_files(root, "characters"):
         check_character(root, path, changelog_text, seen_ids, errors)
     for path in entry_files(root, "factions"):
-        check_faction(root, path, changelog_text, errors)
+        check_faction(root, path, changelog_text, seen_ids, errors)
     for path in entry_files(root, "places"):
         check_place(root, path, changelog_text, seen_ids, errors)
     for path in entry_files(root, "timeline"):

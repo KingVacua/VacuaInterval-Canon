@@ -5,10 +5,12 @@ Characters use the required fields from characters/_TEMPLATE.md and a unique
 Canon ID like CHR-001. Factions use the fields from templates/faction.md and a
 unique Canon ID like FCT-001. Places use the fields from
 templates/place.md and a unique Canon ID like PLC-001. Timeline events use the
-fields from templates/timeline-event.md and a unique Canon ID like EVT-001.
+fields from templates/timeline-event.md and a unique Canon ID like EVT-001;
+optional Date, Order and Caused by fields are checked when present.
 Every entry must be recorded in CANON-CHANGELOG.md. Template files and README
 files are skipped.
 """
+import datetime as dt
 import re
 import sys
 from pathlib import Path
@@ -97,6 +99,28 @@ SCOPES = {"shared", "book-only", "game-only"}
 CLASSES = {"Vanguard", "Weaver", "Sentinel", "Cipher", "none"}
 FIELD_RE = re.compile(r"^\s*(?:[-*]\s*)?([A-Za-z][A-Za-z0-9 /(),.\-]*?):\s*(.*?)\s*$")
 H1_RE = re.compile(r"^#\s+(.+?)\s*$")
+EVENT_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+EVENT_YEAR_RE = re.compile(r"^\d{4}$")
+EVENT_ORDER_RE = re.compile(r"^\d+$")
+EVENT_ID_RE = re.compile(r"^EVT-\d{3}$")
+
+
+def valid_event_date(value):
+    text = (value or "").strip()
+    if EVENT_DATE_RE.fullmatch(text):
+        try:
+            dt.date.fromisoformat(text)
+        except ValueError:
+            return False
+        return True
+    if EVENT_YEAR_RE.fullmatch(text):
+        return int(text) >= 1
+    return False
+
+
+def valid_event_order(value):
+    text = (value or "").strip()
+    return bool(EVENT_ORDER_RE.fullmatch(text)) and int(text) >= 1
 
 
 def parse_fields(text):
@@ -248,8 +272,11 @@ def check_place(root, path, changelog_text, seen_ids, errors):
     )
 
 
-def check_timeline_event(root, path, changelog_text, seen_ids, errors):
-    check_typed_entry(
+def check_timeline_event(
+    root, path, changelog_text, seen_ids, timeline_ids, errors
+):
+    rel = path.relative_to(root).as_posix()
+    parsed = check_typed_entry(
         root,
         path,
         changelog_text,
@@ -259,6 +286,29 @@ def check_timeline_event(root, path, changelog_text, seen_ids, errors):
         "EVT-000",
         errors,
     )
+    date_value = field_value(parsed, "Date")
+    if date_value and not valid_event_date(date_value):
+        errors.append(
+            f"{rel}: field 'Date' value '{date_value}' must be a date as "
+            "YYYY-MM-DD or a year"
+        )
+    order_value = field_value(parsed, "Order")
+    if order_value and not valid_event_order(order_value):
+        errors.append(
+            f"{rel}: field 'Order' value '{order_value}' must be a whole number"
+        )
+    caused_by = field_value(parsed, "Caused by")
+    if caused_by:
+        if not EVENT_ID_RE.fullmatch(caused_by) or caused_by == "EVT-000":
+            errors.append(
+                f"{rel}: field 'Caused by' value '{caused_by}' must be an "
+                "EVT-### of another event"
+            )
+        elif caused_by not in timeline_ids:
+            errors.append(
+                f"{rel}: field 'Caused by' value '{caused_by}' is not an "
+                "existing timeline event"
+            )
 
 
 def check_faction(root, path, changelog_text, seen_ids, errors):
@@ -297,8 +347,17 @@ def main():
         check_faction(root, path, changelog_text, seen_ids, errors)
     for path in entry_files(root, "places"):
         check_place(root, path, changelog_text, seen_ids, errors)
+    timeline_ids = set()
     for path in entry_files(root, "timeline"):
-        check_timeline_event(root, path, changelog_text, seen_ids, errors)
+        text = path.read_text(encoding="utf-8", errors="replace")
+        fields = parse_fields(text)
+        canon_id = field_value(fields, "Canon ID")
+        if canon_id and canon_id != "EVT-000":
+            timeline_ids.add(canon_id)
+    for path in entry_files(root, "timeline"):
+        check_timeline_event(
+            root, path, changelog_text, seen_ids, timeline_ids, errors
+        )
 
     if errors:
         print(f"{len(errors)} problem(s):")

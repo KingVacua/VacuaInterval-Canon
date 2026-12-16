@@ -5,6 +5,12 @@ Canon ID: EVT-000
 Scope: shared | book-only | game-only
 Reveal: (issue number or game release where this event first appears publicly, or "unreleased")
 Alt-continuity: none (or describe how the game and book versions deliberately differ)
+Date:
+  A date as YYYY-MM-DD or a year. Optional.
+Order:
+  A whole number for the order in the timeline. Optional.
+Caused by:
+  An EVT-### of another event. Optional.
 
 Scope rules (see BOUNDARIES.md): keep exactly one value on the Scope line. Delete the other two. A product may not use a timeline event tagged for the other product.
 

@@ -31,6 +31,11 @@ jobs:
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: python scripts/pairing_check.py
+      - name: Canon role check
+        env:
+          ACTOR: ${{ github.event.pull_request.user.login || github.actor }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: python scripts/roles_check.py --actor "$ACTOR"
       - name: Canon checks
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}

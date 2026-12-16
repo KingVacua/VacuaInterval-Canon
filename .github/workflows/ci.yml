@@ -23,6 +23,12 @@ jobs:
           python-version: '3.12'
       - name: Canon entry checks
         run: python scripts/entry_check.py
+      - name: Canon changelog check
+        run: python scripts/changelog_check.py
+      - name: Canon entry pairing check
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: python scripts/pairing_check.py
       - name: Canon checks
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}

@@ -1,4 +1,4 @@
-"""Tests for scripts/pairing_check.py, the entry and changelog pairing check."""
+"""Tests for scripts/pairing_check.py, the entry pairing check."""
 
 import os
 import shutil
@@ -43,6 +43,8 @@ class TestPairingCheck(unittest.TestCase):
         self.repo = Path(self.tmp)
         (self.repo / "characters").mkdir()
         (self.repo / "factions").mkdir()
+        (self.repo / "places").mkdir()
+        (self.repo / "timeline").mkdir()
         (self.repo / "characters" / "_TEMPLATE.md").write_text(
             "# Character Name\n\nCanon ID: CHR-000\n", encoding="utf-8"
         )
@@ -81,6 +83,17 @@ class TestPairingCheck(unittest.TestCase):
         self.commit("add entry and changelog")
         result = run_check(self.repo, self.base)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_place_and_timeline_entry_changes_need_changelog(self):
+        cases = ("places/PLC-001.md", "timeline/EVT-001.md")
+        for rel in cases:
+            (self.repo / rel).write_text("# Entry\n", encoding="utf-8")
+        self.commit("add entries")
+        result = run_check(self.repo, self.base)
+        self.assertEqual(result.returncode, 1)
+        for rel in cases:
+            self.assertIn(rel, result.stdout)
+        self.assertIn("CANON-CHANGELOG.md", result.stdout)
 
     def test_template_change_does_not_need_changelog(self):
         (self.repo / "characters" / "_TEMPLATE.md").write_text(

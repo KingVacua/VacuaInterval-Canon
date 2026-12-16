@@ -20,6 +20,9 @@ Single source of truth for the VacuaInterval universe. Both the graphic novel an
 `scripts/ci_check.py` runs on every push and pull request. Rule 2 is checked
 against the files changed in that push or pull request.
 
+`scripts/entry_check.py` checks every character and faction entry for required
+fields, unique valid character Canon IDs, matching file names and a changelog entry; empty folders and templates pass.
+
 The content folders are empty: `characters/` holds only `_TEMPLATE.md`, and
 `factions/`, `timeline/` and `style-guide/` hold only README files. So a green
 check means the rules ran and found no problem. It does not mean any character

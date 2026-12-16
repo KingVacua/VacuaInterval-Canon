@@ -13,7 +13,7 @@ Single source of truth for the VacuaInterval universe. Both the graphic novel an
 ## Rules
 1. Canon changes go through pull requests approved by the owner.
 2. Every change gets a changelog entry listing affected comic issues and game content.
-3. Downstream repos (GraphicNovel, RiftWardens) read from here and never redefine canon locally.
+3. Downstream repos (GraphicNovel, Rift Wardens) read from here and never redefine canon locally.
 
 ## What the check does, and does not do
 
@@ -25,6 +25,8 @@ fields, unique valid character Canon IDs, matching file names and a changelog en
 
 `scripts/changelog_check.py` checks every dated changelog section for Date, Change, Affects comic, Affects game and Approved by lines, date order and named paths.
 `scripts/pairing_check.py` fails when a character or faction entry changes without a change to CANON-CHANGELOG.md.
+`scripts/roles_check.py` checks the changed files of a push or pull request against `roles.json`.
+Area map: `characters/`, `factions/`, `timeline/` and `CANON-CHANGELOG.md` need writer or founder; `style-guide/` needs artist or founder; `roles.json`, `.github/workflows/` and the rest of the repo need founder.
 
 The content folders are empty: `characters/` holds only `_TEMPLATE.md`, and
 `factions/`, `timeline/` and `style-guide/` hold only README files. So a green

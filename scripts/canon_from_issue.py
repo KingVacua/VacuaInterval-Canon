@@ -10,7 +10,8 @@ comments on the issue.
 
 Hard rules:
 - the entry status is always draft and never LOCKED;
-- an answer left empty is written as OPEN and listed in the pull request;
+- an answer left empty is written as OPEN and listed in the pull request,
+  except timeline Date, Order and Caused by fields, which are left out;
 - an existing entry file is never changed;
 - a missing required value, an existing name or a failed check gets one plain
   comment on the issue and opens nothing.
@@ -102,15 +103,16 @@ ENTRY_SPECS = {
             "scope": "scope",
             "alias / title": "alias",
             "role in the story": "role",
+            "date": "date",
+            "order": "order",
+            "caused by": "caused_by",
         },
+        "omit_blank": ("date", "order", "caused_by"),
     },
 }
 MISSING_FIELD_NOTES = {
     "place": "The repo has no field yet for place type or size. That "
     "information is marked OPEN until a field exists.",
-    "timeline event": "The repo has no field yet for the event date or its "
-    "order in the timeline. That information is marked OPEN until a field "
-    "exists.",
 }
 
 FORM_HEADINGS = {
@@ -121,6 +123,9 @@ FORM_HEADINGS = {
     "playable class (if any)": "playable_class",
     "alias / title": "alias",
     "role in the story": "role",
+    "date": "date",
+    "order": "order",
+    "caused by": "caused_by",
     "ideology": "ideology",
     "leadership": "leadership",
     "territory": "territory",
@@ -138,6 +143,9 @@ FIELD_LABELS = {
     "playable_class": "Playable class (if any)",
     "alias": "Alias / title",
     "role": "Role in the story",
+    "date": "Date",
+    "order": "Order",
+    "caused_by": "Caused by",
     "ideology": "Ideology",
     "leadership": "Leadership",
     "territory": "Territory",
@@ -267,15 +275,21 @@ def next_canon_id(root, prefix, folder_name):
 
 
 def render_from_template(
-    template_text, name, canon_id, fields, allowed_labels, answer_keys
+    template_text,
+    name,
+    canon_id,
+    fields,
+    allowed_labels,
+    answer_keys,
+    omit_blank=(),
 ):
     lines = []
     empty = []
-    known = {label.casefold() for label in allowed_labels} | {
-        "name",
-        "status",
-        "canon id",
-    }
+    known = (
+        {label.casefold() for label in allowed_labels}
+        | {key.casefold() for key in answer_keys}
+        | {"name", "status", "canon id"}
+    )
     for raw_line in template_text.splitlines():
         if raw_line.startswith("# "):
             lines.append(f"# {name}")
@@ -301,6 +315,8 @@ def render_from_template(
                 answer = fields.get(answer_key, "").strip() if answer_key else ""
                 if answer:
                     value = answer
+                elif answer_key in omit_blank:
+                    continue
                 else:
                     value = OPEN
                     empty.append(label)
@@ -311,6 +327,17 @@ def render_from_template(
     while lines and lines[-1] == "":
         lines.pop()
     return "\n".join(lines) + "\n", empty
+
+
+def timeline_ids(root):
+    ids = set()
+    for path in entry_check.entry_files(root, "timeline"):
+        text = path.read_text(encoding="utf-8", errors="replace")
+        fields = entry_check.parse_fields(text)
+        canon_id = entry_check.field_value(fields, "Canon ID").strip()
+        if canon_id and canon_id != "EVT-000":
+            ids.add(canon_id)
+    return ids
 
 
 def plan_changelog(text, today, entry_path, canon_id, entry_type):
@@ -414,7 +441,13 @@ def plan_entry(root, answers, today=None):
         optional_keys = {
             "character": ("alias", "role"),
             "place": ("alias", "role", "territory"),
-            "timeline event": ("alias", "role"),
+            "timeline event": (
+                "alias",
+                "role",
+                "date",
+                "order",
+                "caused_by",
+            ),
         }[entry_type]
         for key in optional_keys:
             value = value_of(answers, key)
@@ -441,6 +474,38 @@ def plan_entry(root, answers, today=None):
         raise Refusal(
             "a faction draft needs a valid Canon ID like FCT-001."
         )
+    if entry_type == "timeline event":
+        event_date = value_of(answers, "date")
+        if event_date and not entry_check.valid_event_date(event_date):
+            raise Refusal(
+                "field 'Date' must be a date as YYYY-MM-DD or a year "
+                f"(got '{event_date}')."
+            )
+        event_order = value_of(answers, "order")
+        if event_order and not entry_check.valid_event_order(event_order):
+            raise Refusal(
+                f"field 'Order' must be a whole number (got '{event_order}')."
+            )
+        caused_by = value_of(answers, "caused_by")
+        if caused_by:
+            if (
+                not entry_check.EVENT_ID_RE.fullmatch(caused_by)
+                or caused_by == "EVT-000"
+            ):
+                raise Refusal(
+                    "field 'Caused by' must be an EVT-### of another event "
+                    f"(got '{caused_by}')."
+                )
+            if caused_by == canon_id:
+                raise Refusal(
+                    "field 'Caused by' must name another event, not "
+                    f"{caused_by}."
+                )
+            if caused_by not in timeline_ids(root):
+                raise Refusal(
+                    f"field 'Caused by' names {caused_by}, which is not an "
+                    "existing timeline event."
+                )
     entry_path = Path(spec["folder"]) / f"{canon_id}.md"
     if (root / entry_path).exists():
         raise Refusal(
@@ -458,6 +523,7 @@ def plan_entry(root, answers, today=None):
         fields,
         spec["fields"],
         spec["answer_keys"],
+        omit_blank=spec.get("omit_blank", ()),
     )
     if entry_type == "faction":
         id_match = re.search(r"^Canon ID:\s*(\S+)\s*$", entry_text, re.M)

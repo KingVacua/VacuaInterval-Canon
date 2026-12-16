@@ -4,9 +4,11 @@
     "writer": {"title": "Writer", "perms": ["lore.propose", "repo.pr"]},
     "game_designer": {"title": "Game Designer", "perms": ["repo.read", "repo.pr"]},
     "artist": {"title": "Visual Artist", "perms": ["style.propose", "repo.pr"]},
-    "guest": {"title": "Observer", "perms": ["repo.read"]}
+    "guest": {"title": "Observer", "perms": ["repo.read"]},
+    "canon_form_bot": {"title": "Canon form bot", "perms": ["lore.propose"]}
   },
   "members": {
-    "KingVacua": {"role": "founder"}
+    "KingVacua": {"role": "founder"},
+    "github-actions[bot]": {"role": "canon_form_bot"}
   }
 }

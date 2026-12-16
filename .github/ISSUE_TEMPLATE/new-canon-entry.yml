@@ -1,0 +1,97 @@
+name: New canon entry
+description: Turn answers into a draft canon entry and a pull request.
+title: "New canon entry: "
+body:
+  - type: dropdown
+    id: entry_type
+    attributes:
+      label: Type
+      description: Pick character or faction. Place and timeline event are not ready yet.
+      options:
+        - character
+        - faction
+        - place
+        - timeline event
+    validations:
+      required: true
+  - type: input
+    id: name
+    attributes:
+      label: Name
+      description: The name of the entry.
+    validations:
+      required: true
+  - type: input
+    id: summary
+    attributes:
+      label: Summary
+      description: One line about the entry.
+    validations:
+      required: true
+  - type: dropdown
+    id: scope
+    attributes:
+      label: Scope
+      description: "Character only: shared, book-only or game-only. Required for a character."
+      options:
+        - shared
+        - book-only
+        - game-only
+  - type: dropdown
+    id: playable_class
+    attributes:
+      label: Playable class (if any)
+      description: "Character only: Vanguard, Weaver, Sentinel, Cipher or none. Required for a character."
+      options:
+        - Vanguard
+        - Weaver
+        - Sentinel
+        - Cipher
+        - none
+  - type: input
+    id: alias_title
+    attributes:
+      label: Alias / title
+      description: Character only. Leave empty to write OPEN.
+  - type: input
+    id: role_story
+    attributes:
+      label: Role in the story
+      description: Character only. Leave empty to write OPEN.
+  - type: input
+    id: ideology
+    attributes:
+      label: Ideology
+      description: Faction only. Leave empty to write OPEN.
+  - type: input
+    id: leadership
+    attributes:
+      label: Leadership
+      description: Faction only. Leave empty to write OPEN.
+  - type: input
+    id: territory
+    attributes:
+      label: Territory
+      description: Faction only. Leave empty to write OPEN.
+  - type: input
+    id: allies
+    attributes:
+      label: Allies
+      description: Faction only. Leave empty to write OPEN.
+  - type: input
+    id: enemies
+    attributes:
+      label: Enemies
+      description: Faction only. Leave empty to write OPEN.
+  - type: input
+    id: characters_belong
+    attributes:
+      label: Characters that belong to it
+      description: Faction only. Leave empty to write OPEN.
+  - type: checkboxes
+    id: draft
+    attributes:
+      label: Draft
+      options:
+        - label: "This entry is a draft, not LOCKED."
+          required: true

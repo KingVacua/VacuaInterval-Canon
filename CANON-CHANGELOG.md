@@ -9,6 +9,13 @@ Newest first. Each entry lists what changed and what it affects downstream.
 - Affects game (class / level / ability):
 - Approved by:
 
+## 2026-12-16
+- Date: 2026-12-16
+- Change: Owner decision: when canon/BRAIN.md in KingVacua/VacuaInterval and an entry in this repo disagree, BRAIN.md wins. A clashing entry is corrected to match it or marked, and the change is recorded here.
+- Affects comic: The book now follows LOCKED facts in canon/BRAIN.md first; a clashing Canon entry is corrected or marked before the book uses it.
+- Affects game: The game now follows LOCKED facts in canon/BRAIN.md first; a clashing Canon entry is corrected or marked before the game uses it.
+- Approved by: KingVacua
+
 ## 2026-11-14
 - Change: Character template (characters/_TEMPLATE.md) now requires Scope (shared | book-only | game-only), Reveal and Alt-continuity fields, adds a note that Game mapping applies only to shared or game-only characters, and adds a spoiler-sensitive-facts line under Continuity notes. Implements the scope tags from BOUNDARIES.md. Commit 61cc467.
 - Affects comic: none yet (no character files exist; future character entries must carry a Scope tag)

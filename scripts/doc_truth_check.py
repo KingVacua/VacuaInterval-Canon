@@ -8,7 +8,9 @@ claim it can verify:
 - a named command runs with --help and exits 0;
 - a stated test count matches tests/ within TEST_COUNT_TOLERANCE (2 tests);
 - a stated check count matches the check list the repo runs;
-- a stated workflow file exists in .github/workflows/.
+- a stated workflow file exists in .github/workflows/;
+- the cross-check report page states the current findings count and timeline
+  entry count.
 
 Every failure names the doc, the line and what is true now.
 Exit 1 if any claim is false.
@@ -25,6 +27,9 @@ from pathlib import Path
 
 TEST_COUNT_TOLERANCE = 2
 COMMAND_TIMEOUT = 30
+CROSS_CHECK_DOC_REL = "docs/CROSS-CHECK.md"
+FINDINGS_CLAIM_RE = re.compile(r"^- Findings:\s*(\d+)\s*$")
+TIMELINE_CLAIM_RE = re.compile(r"^- Timeline entries:\s*(\d+)\s*$")
 
 FILE_RE = re.compile(
     r"(?<![A-Za-z0-9_./-])"
@@ -264,6 +269,78 @@ def check_workflow(root, token, rel, line_no, problems):
         )
 
 
+def claim_line(text, pattern):
+    for line_no, line in enumerate(text.splitlines(), start=1):
+        match = pattern.match(line)
+        if match:
+            return int(match.group(1)), line_no
+    return None
+
+
+def cross_check_doc_problems(root):
+    doc = root / CROSS_CHECK_DOC_REL
+    if not doc.is_file():
+        return []
+    script = root / "scripts" / "canon_cross_check.py"
+    if not script.is_file():
+        return [
+            f"{CROSS_CHECK_DOC_REL}: cannot check its claims now: "
+            "scripts/canon_cross_check.py is missing"
+        ]
+    module_name = "doc_truth_cross_check"
+    previous = sys.modules.get(module_name)
+    try:
+        spec = importlib.util.spec_from_file_location(
+            module_name, str(script)
+        )
+        module = importlib.util.module_from_spec(spec)
+        sys.modules[module_name] = module
+        spec.loader.exec_module(module)
+        findings_count = len(module.build_findings(root))
+        timeline_count = sum(
+            1 for entry in module.load_entries(root) if entry.folder == "timeline"
+        )
+    except Exception as exc:  # noqa: BLE001 - report the failed check plainly
+        return [
+            f"{CROSS_CHECK_DOC_REL}: cannot check its claims now: {exc}"
+        ]
+    finally:
+        if previous is None:
+            sys.modules.pop(module_name, None)
+        else:
+            sys.modules[module_name] = previous
+    text = doc.read_text(encoding="utf-8", errors="replace")
+    problems = []
+    checks = (
+        (
+            FINDINGS_CLAIM_RE,
+            "Findings",
+            "findings",
+            findings_count,
+            f"scripts/canon_cross_check.py finds {findings_count} now",
+        ),
+        (
+            TIMELINE_CLAIM_RE,
+            "Timeline entries",
+            "timeline entries",
+            timeline_count,
+            f"timeline/ holds {timeline_count} timeline entries now",
+        ),
+    )
+    for pattern, label, word, actual, truth in checks:
+        found = claim_line(text, pattern)
+        if found is None:
+            problems.append(
+                f"{CROSS_CHECK_DOC_REL}: needs a line '- {label}: N' now"
+            )
+        elif found[0] != actual:
+            problems.append(
+                f"{CROSS_CHECK_DOC_REL}:{found[1]}: says {found[0]} {word}, "
+                f"but {truth}"
+            )
+    return problems
+
+
 def check_docs(root):
     problems = []
     cache = {}
@@ -322,6 +399,7 @@ def check_docs(root):
                         f"{rel}:{line_no}: says {stated} checks, but "
                         f"{check_source} runs {check_count} checks now"
                     )
+    problems.extend(cross_check_doc_problems(root))
     return problems
 
 

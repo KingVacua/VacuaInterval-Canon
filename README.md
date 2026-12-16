@@ -8,7 +8,7 @@ See [docs/CANON-INDEX.md](docs/CANON-INDEX.md) for the generated list of every c
 | Path | Holds | Canon ID prefix |
 | --- | --- | --- |
 | `characters/` | one file per character, based on `characters/_TEMPLATE.md` | `CHR-###` |
-| `factions/` | groups, powers, conflicts; one file per faction named by the faction name | none |
+| `factions/` | groups, powers, conflicts; one file per faction, based on `templates/faction.md` | `FCT-###` |
 | `places/` | one file per place, based on `templates/place.md` | `PLC-###` |
 | `timeline/` | ordered events across the universe, based on `templates/timeline-event.md` | `EVT-###` |
 | `style-guide/` | tone, naming rules, visual direction | none |
@@ -22,6 +22,7 @@ See [docs/CANON-INDEX.md](docs/CANON-INDEX.md) for the generated list of every c
 
 ## Add an entry from a phone
 Open a new issue in the GitHub app and choose the New canon entry form. Pick the type, fill in the name, a one-line summary and the fields you know, then tick the draft box. The `canon-from-issue.yml` workflow turns the form into a new draft entry file and a changelog line, and opens a pull request on a branch named for the issue. Fields you left empty say OPEN, and the pull request lists them. If a required value is missing or the name already exists, the workflow comments on the issue and opens nothing. Only KingVacua can add entries with this form.
+Pick faction to create a draft faction entry in `factions/` from `templates/faction.md`; the draft gets the next free `FCT-###` Canon ID.
 Pick place to create a draft place entry in `places/` from `templates/place.md`; the repo has no field yet for place type or size, and the pull request says so.
 Pick timeline event to create a draft timeline entry in `timeline/` from `templates/timeline-event.md`; the repo has no field yet for the event date or its order, and the pull request says so.
 
@@ -31,7 +32,7 @@ Pick timeline event to create a draft timeline entry in `timeline/` from `templa
 against the files changed in that push or pull request.
 
 `scripts/entry_check.py` checks every character, faction, place and timeline event
-entry for required fields, unique valid Canon IDs (`CHR`, `PLC` and `EVT`),
+entry for required fields, unique valid Canon IDs (`CHR`, `FCT`, `PLC` and `EVT`),
 matching file names and a changelog entry; empty folders and templates pass.
 
 `scripts/changelog_check.py` checks every dated changelog section for Date, Change, Affects comic, Affects game and Approved by lines, date order and named paths, files and Canon IDs.

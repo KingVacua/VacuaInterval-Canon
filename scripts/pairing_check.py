@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Require a CANON-CHANGELOG.md change when an entry file changes.
 
-An entry file is a .md file under characters/ or factions/, excluding template
-files and README files. Works for a pull request and for a direct push through
+An entry file is a .md file under characters/, factions/, places/ or timeline/,
+excluding template files and README files. Works for a pull request and for a direct push through
 BASE_SHA, with a fallback to the previous commit.
 """
 import os
@@ -38,7 +38,12 @@ def changed_files():
 
 def is_entry_file(path):
     parts = Path(path).parts
-    if len(parts) < 2 or parts[0] not in ("characters", "factions"):
+    if len(parts) < 2 or parts[0] not in (
+        "characters",
+        "factions",
+        "places",
+        "timeline",
+    ):
         return False
     if not path.endswith(".md"):
         return False

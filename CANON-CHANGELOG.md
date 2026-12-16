@@ -11,6 +11,13 @@ Newest first. Each entry lists what changed and what it affects downstream.
 
 ## 2026-12-16
 - Date: 2026-12-16
+- Change: Added place template (templates/place.md), timeline event template (templates/timeline-event.md), places/README.md, PLC and EVT Canon IDs in scripts/canon_from_issue.py, entry_check.py, changelog_check.py, pairing_check.py and the phone form, plus tests and README updates. Place and timeline event entries now build drafts through the form.
+- Affects comic: none yet (no place or timeline event entries exist; future entries use templates/place.md and templates/timeline-event.md)
+- Affects game: none yet (future entries use the same scope tags)
+- Approved by: pending review
+
+## 2026-12-16
+- Date: 2026-12-16
 - Change: Owner decision: when canon/BRAIN.md in KingVacua/VacuaInterval and an entry in this repo disagree, BRAIN.md wins. A clashing entry is corrected to match it or marked, and the change is recorded here.
 - Affects comic: The book now follows LOCKED facts in canon/BRAIN.md first; a clashing Canon entry is corrected or marked before the book uses it.
 - Affects game: The game now follows LOCKED facts in canon/BRAIN.md first; a clashing Canon entry is corrected or marked before the game uses it.

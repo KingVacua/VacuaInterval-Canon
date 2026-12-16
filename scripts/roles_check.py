@@ -2,7 +2,7 @@
 """Check that changed files only touch areas allowed by roles.json.
 
 Area map:
-  characters/, factions/, timeline/  -> lore.propose (writer or founder)
+  characters/, factions/, places/, timeline/ -> lore.propose (writer or founder)
   CANON-CHANGELOG.md                 -> lore.propose (writer or founder)
   style-guide/                       -> style.propose (artist or founder)
   roles.json                         -> * (founder only)
@@ -24,6 +24,7 @@ REQUIRED_ROLES = ("founder", "writer", "game_designer", "artist", "guest")
 AREA_PERMS = (
     ("characters/", "lore.propose"),
     ("factions/", "lore.propose"),
+    ("places/", "lore.propose"),
     ("timeline/", "lore.propose"),
     ("CANON-CHANGELOG.md", "lore.propose"),
     ("style-guide/", "style.propose"),

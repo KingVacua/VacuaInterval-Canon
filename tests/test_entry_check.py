@@ -56,6 +56,64 @@ Enemies: Placeholder enemies
 Characters that belong to it: Placeholder characters
 """
 
+PLACE_ENTRY = """# Place One
+
+Status: draft
+Canon ID: PLC-001
+Scope: shared
+Reveal: unreleased
+Alt-continuity: none
+
+## Story
+- Alias / title: Placeholder alias
+- Role in the story: Placeholder role
+- Origin: Placeholder origin
+- Key relationships: Placeholder relationships
+- Territory: Placeholder territory
+- First appearance (issue / page): Placeholder first appearance
+
+## Visual direction
+- Silhouette and palette: Placeholder silhouette
+- Signature props / costume: Placeholder props
+- Reference art path: Placeholder path
+
+## Game mapping
+- Voice / sound cues: Placeholder voice
+
+## Continuity notes
+- Must never: Placeholder
+- Open questions: Placeholder
+- Spoiler-sensitive facts (what must not be revealed before the Reveal date): Placeholder
+"""
+
+TIMELINE_EVENT_ENTRY = """# Event One
+
+Status: draft
+Canon ID: EVT-001
+Scope: shared
+Reveal: unreleased
+Alt-continuity: none
+
+## Story
+- Alias / title: Placeholder alias
+- Role in the story: Placeholder role
+- Origin: Placeholder origin
+- Motivation: Placeholder motivation
+- Key relationships: Placeholder relationships
+- First appearance (issue / page): Placeholder first appearance
+
+## Visual direction
+- Reference art path: Placeholder path
+
+## Game mapping
+- Voice / sound cues: Placeholder voice
+
+## Continuity notes
+- Must never: Placeholder
+- Open questions: Placeholder
+- Spoiler-sensitive facts (what must not be revealed before the Reveal date): Placeholder
+"""
+
 
 class TestEntryCheck(unittest.TestCase):
     def make_repo(self):
@@ -64,6 +122,8 @@ class TestEntryCheck(unittest.TestCase):
         root = Path(temp.name)
         (root / "characters").mkdir()
         (root / "factions").mkdir()
+        (root / "places").mkdir()
+        (root / "timeline").mkdir()
         (root / "CANON-CHANGELOG.md").write_text(
             "# Canon Changelog\n\n", encoding="utf-8"
         )
@@ -185,6 +245,50 @@ class TestEntryCheck(unittest.TestCase):
         self.assertEqual(result.returncode, 1)
         self.assertIn("factions/wrong-name.md", result.stdout)
         self.assertIn("File name", result.stdout)
+
+    def test_good_place_and_timeline_event_pass(self):
+        root = self.make_repo()
+        self.add_entry(root, "places", "PLC-001.md", PLACE_ENTRY)
+        self.add_entry(root, "timeline", "EVT-001.md", TIMELINE_EVENT_ENTRY)
+        result = self.run_check(root)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_place_and_timeline_event_missing_field_fails(self):
+        cases = (
+            ("places", "PLC-001.md", PLACE_ENTRY, "Territory"),
+            ("timeline", "EVT-001.md", TIMELINE_EVENT_ENTRY, "Motivation"),
+        )
+        for folder, filename, entry, label in cases:
+            with self.subTest(folder=folder):
+                root = self.make_repo()
+                line = next(
+                    line
+                    for line in entry.splitlines()
+                    if line.startswith(f"- {label}:")
+                )
+                self.add_entry(
+                    root, folder, filename, entry.replace(line + "\n", "")
+                )
+                result = self.run_check(root)
+                self.assertEqual(result.returncode, 1)
+                self.assertIn(f"{folder}/{filename}", result.stdout)
+                self.assertIn(label, result.stdout)
+                self.assertIn("missing or blank", result.stdout)
+
+    def test_place_and_timeline_event_bad_id_fails(self):
+        cases = (
+            ("places", "PLC-001.md", PLACE_ENTRY, "Canon ID: PLC-001", "PLACE-001"),
+            ("timeline", "EVT-001.md", TIMELINE_EVENT_ENTRY, "Canon ID: EVT-001", "EVT-000"),
+        )
+        for folder, filename, entry, old, bad in cases:
+            with self.subTest(folder=folder):
+                root = self.make_repo()
+                text = entry.replace(old, f"Canon ID: {bad}")
+                self.add_entry(root, folder, filename, text)
+                result = self.run_check(root)
+                self.assertEqual(result.returncode, 1)
+                self.assertIn(f"{folder}/{filename}", result.stdout)
+                self.assertIn("Canon ID", result.stdout)
 
     def test_empty_folders_and_templates_pass(self):
         root = self.make_repo()

@@ -109,6 +109,28 @@ def form_body(**overrides):
     return "\n".join(lines)
 
 
+def typed_form_body(entry_type, name, values=None):
+    data = {
+        "Type": entry_type,
+        "Name": name,
+        "Summary": "Placeholder summary",
+        "Scope": "shared",
+        "Playable class (if any)": "",
+        "Alias / title": "",
+        "Role in the story": "",
+        "Ideology": "",
+        "Leadership": "",
+        "Territory": "",
+        "Allies": "",
+        "Enemies": "",
+        "Characters that belong to it": "",
+        "Draft": "- [X] This entry is a draft, not LOCKED.",
+    }
+    if values:
+        data.update(values)
+    return form_body(**data)
+
+
 def make_event(body, number=7, login="KingVacua", action="opened", label=None):
     event = {
         "action": action,
@@ -321,6 +343,280 @@ class TestCanonFromIssue(unittest.TestCase):
             actor="github-actions[bot]",
         )
         self.assertEqual(roles.returncode, 0, roles.stdout + roles.stderr)
+
+    def assert_checks_pass(self, root, base):
+        for script in ("entry_check.py", "changelog_check.py", "ci_check.py"):
+            check = self.run_script(root, script, base=base)
+            self.assertEqual(
+                check.returncode, 0, check.stdout + check.stderr
+            )
+        pairing = self.run_script(root, "pairing_check.py", base=base)
+        self.assertEqual(pairing.returncode, 0, pairing.stdout + pairing.stderr)
+        roles = self.run_script(
+            root,
+            "roles_check.py",
+            base=base,
+            actor="github-actions[bot]",
+        )
+        self.assertEqual(roles.returncode, 0, roles.stdout + roles.stderr)
+
+    def test_complete_place_form_makes_entry_that_passes_checks(self):
+        root, base = self.copy_repo()
+        github = FakeGitHub()
+        body = typed_form_body(
+            "place",
+            "Place One",
+            {
+                "Alias / title": "Placeholder alias",
+                "Role in the story": "Placeholder role",
+                "Territory": "Placeholder territory",
+            },
+        )
+        result = canon_from_issue.process_issue(
+            root, make_event(body, number=11), github, today=DATE
+        )
+        self.assertTrue(result.startswith("opened:"), result)
+        entry_path = root / "places" / "PLC-001.md"
+        self.assertTrue(entry_path.is_file())
+        entry_text = entry_path.read_text(encoding="utf-8")
+        self.assertIn("# Place One", entry_text)
+        self.assertIn("Status: draft", entry_text)
+        self.assertNotIn("LOCKED", entry_text)
+        self.assertIn("Canon ID: PLC-001", entry_text)
+        self.assertIn("Scope: shared", entry_text)
+        self.assertIn("- Alias / title: Placeholder alias", entry_text)
+        self.assertIn("- Role in the story: Placeholder role", entry_text)
+        self.assertIn("- Territory: Placeholder territory", entry_text)
+        self.assertIn("- Origin: OPEN", entry_text)
+        for section in (
+            "## Story",
+            "## Visual direction",
+            "## Game mapping",
+            "## Continuity notes",
+        ):
+            self.assertIn(section, entry_text)
+        pr_body = github.pull_requests[0]["body"]
+        self.assertIn("Origin", pr_body)
+        self.assertIn("Fields left empty and written as OPEN", pr_body)
+        self.assertIn("place type or size", pr_body)
+        files = github.commits[0]["files"]
+        self.assertIn("places/PLC-001.md", files)
+        self.assertIn(
+            "Added places/PLC-001.md for PLC-001.",
+            files["CANON-CHANGELOG.md"],
+        )
+        self.assert_checks_pass(root, base)
+
+    def test_complete_timeline_event_form_makes_entry_that_passes_checks(self):
+        root, base = self.copy_repo()
+        github = FakeGitHub()
+        body = typed_form_body(
+            "timeline event",
+            "Event One",
+            {
+                "Alias / title": "Placeholder alias",
+                "Role in the story": "Placeholder role",
+            },
+        )
+        result = canon_from_issue.process_issue(
+            root, make_event(body, number=12), github, today=DATE
+        )
+        self.assertTrue(result.startswith("opened:"), result)
+        entry_path = root / "timeline" / "EVT-001.md"
+        self.assertTrue(entry_path.is_file())
+        entry_text = entry_path.read_text(encoding="utf-8")
+        self.assertIn("# Event One", entry_text)
+        self.assertIn("Status: draft", entry_text)
+        self.assertNotIn("LOCKED", entry_text)
+        self.assertIn("Canon ID: EVT-001", entry_text)
+        self.assertIn("Scope: shared", entry_text)
+        self.assertIn("- Alias / title: Placeholder alias", entry_text)
+        self.assertIn("- Role in the story: Placeholder role", entry_text)
+        self.assertIn("- Origin: OPEN", entry_text)
+        self.assertNotIn("Territory", entry_text)
+        for section in (
+            "## Story",
+            "## Visual direction",
+            "## Game mapping",
+            "## Continuity notes",
+        ):
+            self.assertIn(section, entry_text)
+        pr_body = github.pull_requests[0]["body"]
+        self.assertIn("Origin", pr_body)
+        self.assertIn("event date or its order", pr_body)
+        files = github.commits[0]["files"]
+        self.assertIn("timeline/EVT-001.md", files)
+        self.assertIn(
+            "Added timeline/EVT-001.md for EVT-001.",
+            files["CANON-CHANGELOG.md"],
+        )
+        self.assert_checks_pass(root, base)
+
+    def test_place_missing_scope_opens_nothing_and_comments_once(self):
+        root, _base = self.copy_repo()
+        github = FakeGitHub()
+        body = typed_form_body("place", "Place One", {"Scope": ""})
+        result = canon_from_issue.process_issue(
+            root, make_event(body, number=13), github, today=DATE
+        )
+        self.assertTrue(result.startswith("refused:"), result)
+        self.assertEqual(github.commits, [])
+        self.assertEqual(github.pull_requests, [])
+        self.assertEqual(len(github.comments), 1)
+        self.assertIn("Scope", github.comments[0]["body"])
+        entries = [
+            path
+            for path in (root / "places").glob("*.md")
+            if path.name.casefold() != "readme.md"
+        ]
+        self.assertEqual(entries, [])
+
+    def test_timeline_event_missing_scope_opens_nothing_and_comments_once(self):
+        root, _base = self.copy_repo()
+        github = FakeGitHub()
+        body = typed_form_body("timeline event", "Event One", {"Scope": ""})
+        result = canon_from_issue.process_issue(
+            root, make_event(body, number=14), github, today=DATE
+        )
+        self.assertTrue(result.startswith("refused:"), result)
+        self.assertEqual(github.commits, [])
+        self.assertEqual(github.pull_requests, [])
+        self.assertEqual(len(github.comments), 1)
+        self.assertIn("Scope", github.comments[0]["body"])
+        entries = [
+            path
+            for path in (root / "timeline").glob("*.md")
+            if path.name.casefold() != "readme.md"
+        ]
+        self.assertEqual(entries, [])
+
+    def test_place_with_all_optional_fields_empty_uses_open_and_passes(self):
+        root, base = self.copy_repo()
+        github = FakeGitHub()
+        result = canon_from_issue.process_issue(
+            root,
+            make_event(typed_form_body("place", "Place Two"), number=15),
+            github,
+            today=DATE,
+        )
+        self.assertTrue(result.startswith("opened:"), result)
+        entry_text = (root / "places" / "PLC-001.md").read_text(
+            encoding="utf-8"
+        )
+        for label in (
+            "Alias / title",
+            "Role in the story",
+            "Territory",
+            "Origin",
+            "Reference art path",
+            "Must never",
+        ):
+            self.assertIn(f"- {label}: OPEN", entry_text)
+        self.assertIn("Status: draft", entry_text)
+        self.assertIn("Scope: shared", entry_text)
+        pr_body = github.pull_requests[0]["body"]
+        for label in ("Alias / title", "Role in the story", "Territory"):
+            self.assertIn(label, pr_body)
+        self.assert_checks_pass(root, base)
+
+    def test_timeline_event_with_all_optional_fields_empty_uses_open_and_passes(self):
+        root, base = self.copy_repo()
+        github = FakeGitHub()
+        result = canon_from_issue.process_issue(
+            root,
+            make_event(
+                typed_form_body("timeline event", "Event Two"), number=16
+            ),
+            github,
+            today=DATE,
+        )
+        self.assertTrue(result.startswith("opened:"), result)
+        entry_text = (root / "timeline" / "EVT-001.md").read_text(
+            encoding="utf-8"
+        )
+        for label in (
+            "Alias / title",
+            "Role in the story",
+            "Motivation",
+            "Origin",
+            "Reference art path",
+            "Must never",
+        ):
+            self.assertIn(f"- {label}: OPEN", entry_text)
+        self.assertIn("Status: draft", entry_text)
+        self.assertIn("Scope: shared", entry_text)
+        pr_body = github.pull_requests[0]["body"]
+        for label in ("Alias / title", "Role in the story"):
+            self.assertIn(label, pr_body)
+        self.assert_checks_pass(root, base)
+
+    def test_duplicate_place_name_opens_nothing(self):
+        root, _base = self.copy_repo()
+        first = FakeGitHub()
+        canon_from_issue.process_issue(
+            root,
+            make_event(typed_form_body("place", "Place Three"), number=17),
+            first,
+            today=DATE,
+        )
+        self.assertEqual(len(first.pull_requests), 1)
+        existing = root / "places" / "PLC-001.md"
+        before = existing.read_text(encoding="utf-8")
+        second = FakeGitHub()
+        result = canon_from_issue.process_issue(
+            root,
+            make_event(
+                typed_form_body(
+                    "place",
+                    "Place Three",
+                    {"Summary": "Another placeholder summary"},
+                ),
+                number=18,
+            ),
+            second,
+            today=DATE,
+        )
+        self.assertTrue(result.startswith("refused:"), result)
+        self.assertEqual(second.commits, [])
+        self.assertEqual(second.pull_requests, [])
+        self.assertEqual(len(second.comments), 1)
+        self.assertIn("already exists", second.comments[0]["body"])
+        self.assertEqual(existing.read_text(encoding="utf-8"), before)
+
+    def test_duplicate_timeline_event_name_opens_nothing(self):
+        root, _base = self.copy_repo()
+        first = FakeGitHub()
+        canon_from_issue.process_issue(
+            root,
+            make_event(
+                typed_form_body("timeline event", "Event Three"), number=19
+            ),
+            first,
+            today=DATE,
+        )
+        self.assertEqual(len(first.pull_requests), 1)
+        existing = root / "timeline" / "EVT-001.md"
+        before = existing.read_text(encoding="utf-8")
+        second = FakeGitHub()
+        result = canon_from_issue.process_issue(
+            root,
+            make_event(
+                typed_form_body(
+                    "timeline event",
+                    "Event Three",
+                    {"Summary": "Another placeholder summary"},
+                ),
+                number=20,
+            ),
+            second,
+            today=DATE,
+        )
+        self.assertTrue(result.startswith("refused:"), result)
+        self.assertEqual(second.commits, [])
+        self.assertEqual(second.pull_requests, [])
+        self.assertEqual(len(second.comments), 1)
+        self.assertIn("already exists", second.comments[0]["body"])
+        self.assertEqual(existing.read_text(encoding="utf-8"), before)
 
     def test_non_issue_body_is_ignored(self):
         root, _base = self.copy_repo()

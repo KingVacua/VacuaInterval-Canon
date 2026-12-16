@@ -20,7 +20,12 @@ FIELD_RE = re.compile(
     r"\s*:\s*(.*?)\s*$",
     re.I,
 )
-CANON_ID_RE = re.compile(r"\bCHR-\d{3}\b")
+CANON_ID_RE = re.compile(r"\b(?:CHR|PLC|EVT)-\d{3}\b")
+ID_FOLDERS = (
+    ("characters", "CHR"),
+    ("places", "PLC"),
+    ("timeline", "EVT"),
+)
 PATH_RE = re.compile(
     r"(?<![A-Za-z0-9_./-])(?:[A-Za-z0-9_.-]+/)+"
     r"[A-Za-z0-9_.-]+\.[A-Za-z0-9]{1,6}(?![A-Za-z0-9_/-]|\.[A-Za-z0-9])"
@@ -74,20 +79,22 @@ def repo_files(root):
     ]
 
 
-def character_ids(root):
+def canon_ids(root):
     ids = set()
-    base = root / "characters"
-    if not base.is_dir():
-        return ids
-    for path in base.rglob("*.md"):
-        if not path.is_file():
+    for folder, prefix in ID_FOLDERS:
+        base = root / folder
+        if not base.is_dir():
             continue
-        if path.name.startswith("_") or path.name.casefold() == "readme.md":
-            continue
-        text = path.read_text(encoding="utf-8", errors="replace")
-        for match in re.finditer(r"^Canon ID:\s*(CHR-\d{3})\s*$", text, re.M):
-            if match.group(1) != "CHR-000":
-                ids.add(match.group(1))
+        pattern = re.compile(rf"^Canon ID:\s*({prefix}-\d{{3}})\s*$", re.M)
+        for path in base.rglob("*.md"):
+            if not path.is_file():
+                continue
+            if path.name.startswith("_") or path.name.casefold() == "readme.md":
+                continue
+            text = path.read_text(encoding="utf-8", errors="replace")
+            for match in pattern.finditer(text):
+                if match.group(1) != f"{prefix}-000":
+                    ids.add(match.group(1))
     return ids
 
 
@@ -122,7 +129,7 @@ def check_references(root, label, value, files, ids, errors):
         if canon_id not in ids:
             errors.append(
                 f"CANON-CHANGELOG.md: {label}: field 'Change' names Canon ID "
-                f"'{canon_id}', which has no character entry"
+                f"'{canon_id}', which has no entry"
             )
 
 
@@ -134,7 +141,7 @@ def main():
     root = Path(".")
     text = CHANGELOG.read_text(encoding="utf-8", errors="replace")
     files = repo_files(root)
-    ids = character_ids(root)
+    ids = canon_ids(root)
     errors = []
     previous_date = None
     previous_raw = None

@@ -32,12 +32,20 @@ class TestChangelogCheck(unittest.TestCase):
         root = Path(temp.name)
         (root / "characters").mkdir()
         (root / "factions").mkdir()
+        (root / "places").mkdir()
+        (root / "timeline").mkdir()
         if with_files:
             (root / "characters" / "_TEMPLATE.md").write_text(
                 "# Character Name\n\nCanon ID: CHR-000\n", encoding="utf-8"
             )
             (root / "characters" / "entry-one.md").write_text(
                 "# Entry One\n\nCanon ID: CHR-001\n", encoding="utf-8"
+            )
+            (root / "places" / "PLC-001.md").write_text(
+                "# Place One\n\nCanon ID: PLC-001\n", encoding="utf-8"
+            )
+            (root / "timeline" / "EVT-001.md").write_text(
+                "# Event One\n\nCanon ID: EVT-001\n", encoding="utf-8"
             )
             (root / "BOUNDARIES.md").write_text(
                 "# Boundaries\n", encoding="utf-8"
@@ -128,6 +136,24 @@ class TestChangelogCheck(unittest.TestCase):
         self.assertEqual(result.returncode, 1)
         self.assertIn("2026-02-30", result.stdout)
         self.assertIn("Date", result.stdout)
+
+    def test_place_and_timeline_event_ids_pass_and_are_checked(self):
+        good = GOOD_CHANGELOG.replace(
+            "Added characters/entry-one.md for CHR-001.",
+            "Added places/PLC-001.md for PLC-001 and timeline/EVT-001.md for EVT-001.",
+        )
+        result = self.run_check(self.make_repo(good))
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        for missing in ("PLC-999", "EVT-999"):
+            with self.subTest(missing=missing):
+                bad = GOOD_CHANGELOG.replace(
+                    "Added characters/entry-one.md for CHR-001.",
+                    f"Added places/PLC-001.md for {missing}.",
+                )
+                result = self.run_check(self.make_repo(bad))
+                self.assertEqual(result.returncode, 1)
+                self.assertIn(missing, result.stdout)
+                self.assertIn("has no entry", result.stdout)
 
     def test_empty_repo_and_template_pass(self):
         root = self.make_repo(

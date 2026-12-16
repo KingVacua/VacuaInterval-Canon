@@ -11,7 +11,7 @@ STATUS_RE = re.compile(r"^Status:\s*(\S+)\s*$", re.M)
 CLASS_RE = re.compile(r"^- Playable class \(if any\):\s*(.+?)\s*$", re.M)
 SECRET_RE = re.compile(r"(-----BEGIN [A-Z ]*PRIVATE KEY-----|AKIA[0-9A-Z]{16}|ghp_[A-Za-z0-9]{36})")
 MARKER_RE = re.compile(r"^(<<<<<<< |>>>>>>> )", re.M)
-CANON_DIRS = ("characters/", "factions/", "timeline/", "style-guide/")
+CANON_DIRS = ("characters/", "factions/", "places/", "timeline/", "style-guide/")
 
 files = [Path(p) for p in subprocess.check_output(["git", "ls-files"], text=True).splitlines()]
 errors = []

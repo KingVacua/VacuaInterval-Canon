@@ -6,7 +6,7 @@ body:
     id: entry_type
     attributes:
       label: Type
-      description: Pick character or faction. Place and timeline event are not ready yet.
+      description: Pick character, faction, place or timeline event.
       options:
         - character
         - faction
@@ -32,7 +32,7 @@ body:
     id: scope
     attributes:
       label: Scope
-      description: "Character only: shared, book-only or game-only. Required for a character."
+      description: "Required for a character, place or timeline event: shared, book-only or game-only. Leave empty for a faction."
       options:
         - shared
         - book-only
@@ -52,12 +52,12 @@ body:
     id: alias_title
     attributes:
       label: Alias / title
-      description: Character only. Leave empty to write OPEN.
+      description: Character, place or timeline event. Leave empty to write OPEN.
   - type: input
     id: role_story
     attributes:
       label: Role in the story
-      description: Character only. Leave empty to write OPEN.
+      description: Character, place or timeline event. Leave empty to write OPEN.
   - type: input
     id: ideology
     attributes:
@@ -72,7 +72,7 @@ body:
     id: territory
     attributes:
       label: Territory
-      description: Faction only. Leave empty to write OPEN.
+      description: Faction and place. Leave empty to write OPEN.
   - type: input
     id: allies
     attributes:

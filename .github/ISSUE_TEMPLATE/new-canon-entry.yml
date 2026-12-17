@@ -59,6 +59,21 @@ body:
       label: Role in the story
       description: Character, place or timeline event. Leave empty to write OPEN.
   - type: input
+    id: event_date
+    attributes:
+      label: Date
+      description: "Timeline event only. A date as YYYY-MM-DD or a year. Leave empty to write no Date line."
+  - type: input
+    id: event_order
+    attributes:
+      label: Order
+      description: "Timeline event only. A whole number for the order. Leave empty to write no Order line."
+  - type: input
+    id: caused_by
+    attributes:
+      label: Caused by
+      description: "Timeline event only. An EVT-### of another event. Leave empty to write no Caused by line."
+  - type: input
     id: ideology
     attributes:
       label: Ideology

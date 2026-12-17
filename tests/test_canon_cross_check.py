@@ -161,7 +161,7 @@ class TestCanonCrossCheck(unittest.TestCase):
             event_text(
                 "Event One",
                 "EVT-001",
-                "Date: 2021-01-01\nOrder: 2\n\n",
+                "Date: 2021-01-01\nOrder: 1\n\n",
             ),
         )
         self.add_entry(
@@ -171,7 +171,7 @@ class TestCanonCrossCheck(unittest.TestCase):
             event_text(
                 "Event Two",
                 "EVT-002",
-                "Date: 2020-01-01\nOrder: 1\nCause: EVT-001\n\n",
+                "Date: 2020-01-01\nOrder: 2\nCaused by: EVT-001\n\n",
             ),
         )
         result = self.run_check(root)
@@ -183,9 +183,34 @@ class TestCanonCrossCheck(unittest.TestCase):
         self.assertIn("EVT-001", result.stdout)
         self.assertIn("2020-01-01", result.stdout)
         self.assertIn("2021-01-01", result.stdout)
-        self.assertNotEqual(self.last_line(result), "cross-check: 0 findings")
+        self.assertEqual(self.last_line(result), "cross-check: 1 findings")
 
-    def test_out_of_order_event_named_by_exact_event_name_warns(self):
+    def test_year_dates_before_cause_warn_without_failing(self):
+        root = self.make_repo()
+        self.add_entry(
+            root,
+            "timeline",
+            "EVT-001.md",
+            event_text("Event One", "EVT-001", "Date: 2021\n\n"),
+        )
+        self.add_entry(
+            root,
+            "timeline",
+            "EVT-002.md",
+            event_text(
+                "Event Two",
+                "EVT-002",
+                "Date: 2020\nCaused by: EVT-001\n\n",
+            ),
+        )
+        result = self.run_check(root)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("out of order event", result.stdout)
+        self.assertIn("dated 2020 before its cause", result.stdout)
+        self.assertIn("dated 2021", result.stdout)
+        self.assertEqual(self.last_line(result), "cross-check: 1 findings")
+
+    def test_free_text_caused_by_is_not_read(self):
         root = self.make_repo()
         self.add_entry(
             root,
@@ -197,17 +222,35 @@ class TestCanonCrossCheck(unittest.TestCase):
             root,
             "timeline",
             "EVT-002.md",
-            event_text(
-                "Event Two",
-                "EVT-002",
-                "Date: 2020-01-01\nCause: Event One\n\n",
-            ),
+            "# Event Two\n\nStatus: draft\nCanon ID: EVT-002\nScope: shared\n"
+            "Date: 2020-01-01\n\n## Story\n"
+            "- Role in the story: This event was caused by EVT-001.\n",
         )
         result = self.run_check(root)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertIn("out of order event", result.stdout)
-        self.assertIn("dated 2020-01-01 before its cause", result.stdout)
-        self.assertIn("Event One", result.stdout)
+        self.assertEqual(self.last_line(result), "cross-check: 0 findings")
+
+    def test_two_events_with_same_order_are_found(self):
+        root = self.make_repo()
+        self.add_entry(
+            root,
+            "timeline",
+            "EVT-001.md",
+            event_text("Event One", "EVT-001", "Order: 1\n\n"),
+        )
+        self.add_entry(
+            root,
+            "timeline",
+            "EVT-002.md",
+            event_text("Event Two", "EVT-002", "Order: 1\n\n"),
+        )
+        result = self.run_check(root)
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("duplicate order", result.stdout)
+        self.assertIn("timeline/EVT-001.md:", result.stdout)
+        self.assertIn("timeline/EVT-002.md:", result.stdout)
+        self.assertIn("order 1", result.stdout)
+        self.assertEqual(self.last_line(result), "cross-check: 1 findings")
 
     def test_looping_place_chain_warns_without_failing(self):
         root = self.make_repo()
@@ -278,7 +321,11 @@ class TestCanonCrossCheck(unittest.TestCase):
             root,
             "timeline",
             "EVT-001.md",
-            event_text("Event One", "EVT-001", "Date: 2020-01-01\n\n"),
+            event_text(
+                "Event One",
+                "EVT-001",
+                "Date: 2020-01-01\nOrder: 1\n\n",
+            ),
         )
         self.add_entry(
             root,
@@ -287,7 +334,7 @@ class TestCanonCrossCheck(unittest.TestCase):
             event_text(
                 "Event Two",
                 "EVT-002",
-                "Date: 2020-06-01\nCause: EVT-001\n\n",
+                "Date: 2020-06-01\nOrder: 2\nCaused by: EVT-001\n\n",
             ),
         )
         result = self.run_check(root)
@@ -309,7 +356,7 @@ class TestCanonCrossCheck(unittest.TestCase):
             event_text(
                 "Event Two",
                 "EVT-002",
-                "Date: 2019-01-01\nCause: EVT-001\n\n",
+                "Date: 2019-01-01\nCaused by: EVT-001\n\n",
             ),
         )
         self.add_entry(

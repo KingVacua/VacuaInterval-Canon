@@ -286,6 +286,61 @@ class TestEntryCheck(unittest.TestCase):
         result = self.run_check(root)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
+    def test_timeline_event_without_optional_fields_still_passes(self):
+        root = self.make_repo()
+        self.add_entry(root, "timeline", "EVT-001.md", TIMELINE_EVENT_ENTRY)
+        result = self.run_check(root)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_timeline_event_with_optional_fields_passes(self):
+        root = self.make_repo()
+        self.add_entry(
+            root,
+            "timeline",
+            "EVT-001.md",
+            TIMELINE_EVENT_ENTRY.replace(
+                "Alt-continuity: none\n",
+                "Alt-continuity: none\nDate: 2020\nOrder: 1\n",
+            ),
+        )
+        second = (
+            TIMELINE_EVENT_ENTRY.replace("# Event One", "# Event Two")
+            .replace("Canon ID: EVT-001", "Canon ID: EVT-002")
+            .replace(
+                "Alt-continuity: none\n",
+                "Alt-continuity: none\n"
+                "Date: 2021-07-04\nOrder: 2\nCaused by: EVT-001\n",
+            )
+        )
+        self.add_entry(root, "timeline", "EVT-002.md", second)
+        result = self.run_check(root)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_timeline_event_bad_optional_fields_fail(self):
+        cases = (
+            ("Date: 2020-02-31", "Date"),
+            ("Date: soon", "Date"),
+            ("Order: two", "Order"),
+            ("Order: 0", "Order"),
+            ("Caused by: EVT-999", "Caused by"),
+            ("Caused by: EVT-000", "Caused by"),
+            ("Caused by: Event One", "Caused by"),
+        )
+        for extra, label in cases:
+            with self.subTest(extra=extra):
+                root = self.make_repo()
+                text = TIMELINE_EVENT_ENTRY.replace(
+                    "Alt-continuity: none\n",
+                    f"Alt-continuity: none\n{extra}\n",
+                )
+                self.add_entry(root, "timeline", "EVT-001.md", text)
+                result = self.run_check(root)
+                self.assertEqual(
+                    result.returncode, 1, result.stdout + result.stderr
+                )
+                self.assertIn("timeline/EVT-001.md", result.stdout)
+                self.assertIn(label, result.stdout)
+
     def test_place_and_timeline_event_missing_field_fails(self):
         cases = (
             ("places", "PLC-001.md", PLACE_ENTRY, "Territory"),

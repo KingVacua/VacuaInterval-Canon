@@ -24,7 +24,7 @@ See [docs/CANON-INDEX.md](docs/CANON-INDEX.md) for the generated list of every c
 Open a new issue in the GitHub app and choose the New canon entry form. Pick the type, fill in the name, a one-line summary and the fields you know, then tick the draft box. The `canon-from-issue.yml` workflow turns the form into a new draft entry file and a changelog line, and opens a pull request on a branch named for the issue. Fields you left empty say OPEN, and the pull request lists them. If a required value is missing or the name already exists, the workflow comments on the issue and opens nothing. Only KingVacua can add entries with this form.
 Pick faction to create a draft faction entry in `factions/` from `templates/faction.md`; the draft gets the next free `FCT-###` Canon ID.
 Pick place to create a draft place entry in `places/` from `templates/place.md`; the repo has no field yet for place type or size, and the pull request says so.
-Pick timeline event to create a draft timeline entry in `timeline/` from `templates/timeline-event.md`; the repo has no field yet for the event date or its order, and the pull request says so.
+Pick timeline event to create a draft timeline entry in `timeline/` from `templates/timeline-event.md`; the form takes optional `Date:` (YYYY-MM-DD or a year), `Order:` (a whole number) and `Caused by:` (an `EVT-###` of another event). A field left blank has no line in the draft.
 
 ## What the check does, and does not do
 
@@ -33,12 +33,13 @@ against the files changed in that push or pull request.
 
 `scripts/entry_check.py` checks every character, faction, place and timeline event
 entry for required fields, unique valid Canon IDs (`CHR`, `FCT`, `PLC` and `EVT`),
-matching file names and a changelog entry; empty folders and templates pass.
+matching file names and a changelog entry; timeline `Date:`, `Order:` and
+`Caused by:` fields are checked when present; empty folders and templates pass.
 
 `scripts/changelog_check.py` checks every dated changelog section for Date, Change, Affects comic, Affects game and Approved by lines, date order and named paths, files and Canon IDs.
 `scripts/canon_index_check.py` checks that `docs/CANON-INDEX.md` matches the canon entries and names no missing entry or stale ID.
-`scripts/canon_cross_check.py` compares every character, faction, place and timeline entry with the others: every ID named in an entry must be owned by an entry, two entries may not use the same name with different IDs, a timeline event may not be dated or ordered before the event it names as its cause, and a place chain may not loop back to itself.
-The `cross-check` job stops a merge when it finds a missing ID or a duplicate name with two IDs.
+`scripts/canon_cross_check.py` compares every character, faction, place and timeline entry with the others: every ID named in an entry must be owned by an entry, two entries may not use the same name with different IDs, two timeline events may not use the same `Order:`, a timeline event may not be dated or ordered before the event in its `Caused by:` line, and a place chain may not loop back to itself.
+The `cross-check` job stops a merge when it finds a missing ID, a duplicate name with two IDs or a duplicate order.
 The `cross-check` job only warns, and asks for a look, when it finds an out-of-order timeline event or a looping place chain.
 `scripts/pairing_check.py` fails when a character, faction, place or timeline event entry changes without a change to CANON-CHANGELOG.md.
 `scripts/roles_check.py` checks the changed files of a push or pull request against `roles.json`.

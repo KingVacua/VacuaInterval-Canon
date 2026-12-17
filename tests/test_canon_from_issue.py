@@ -88,6 +88,9 @@ def form_body(**overrides):
         "Playable class (if any)": "none",
         "Alias / title": "Placeholder alias",
         "Role in the story": "Placeholder role",
+        "Date": "",
+        "Order": "",
+        "Caused by": "",
         "Ideology": "",
         "Leadership": "",
         "Territory": "",
@@ -484,9 +487,12 @@ class TestCanonFromIssue(unittest.TestCase):
             "## Continuity notes",
         ):
             self.assertIn(section, entry_text)
+        self.assertNotIn("Date:", entry_text)
+        self.assertNotIn("Order:", entry_text)
+        self.assertNotIn("Caused by:", entry_text)
         pr_body = github.pull_requests[0]["body"]
         self.assertIn("Origin", pr_body)
-        self.assertIn("event date or its order", pr_body)
+        self.assertNotIn("Caused by", pr_body)
         files = github.commits[0]["files"]
         self.assertIn("timeline/EVT-001.md", files)
         self.assertIn(
@@ -494,6 +500,102 @@ class TestCanonFromIssue(unittest.TestCase):
             files["CANON-CHANGELOG.md"],
         )
         self.assert_checks_pass(root, base)
+
+    def test_timeline_event_draft_keeps_date_order_and_caused_by(self):
+        root, base = self.copy_repo()
+        first = FakeGitHub()
+        result = canon_from_issue.process_issue(
+            root,
+            make_event(
+                typed_form_body("timeline event", "Event One"), number=21
+            ),
+            first,
+            today=DATE,
+        )
+        self.assertTrue(result.startswith("opened:"), result)
+        github = FakeGitHub()
+        body = typed_form_body(
+            "timeline event",
+            "Event Two",
+            {
+                "Date": "2021-07-04",
+                "Order": "2",
+                "Caused by": "EVT-001",
+            },
+        )
+        result = canon_from_issue.process_issue(
+            root, make_event(body, number=22), github, today=DATE
+        )
+        self.assertTrue(result.startswith("opened:"), result)
+        entry_text = (root / "timeline" / "EVT-002.md").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("Date: 2021-07-04", entry_text)
+        self.assertIn("Order: 2", entry_text)
+        self.assertIn("Caused by: EVT-001", entry_text)
+        self.assertEqual(len(github.comments), 1)
+        self.assert_checks_pass(root, base)
+
+    def test_timeline_event_wrong_date_is_refused_once(self):
+        root, _base = self.copy_repo()
+        github = FakeGitHub()
+        body = typed_form_body(
+            "timeline event", "Event Bad Date", {"Date": "2021-13-40"}
+        )
+        result = canon_from_issue.process_issue(
+            root, make_event(body, number=23), github, today=DATE
+        )
+        self.assertTrue(result.startswith("refused:"), result)
+        self.assertEqual(github.commits, [])
+        self.assertEqual(github.pull_requests, [])
+        self.assertEqual(len(github.comments), 1)
+        self.assertIn("Date", github.comments[0]["body"])
+        entries = [
+            path
+            for path in (root / "timeline").glob("*.md")
+            if path.name.casefold() != "readme.md"
+        ]
+        self.assertEqual(entries, [])
+
+    def test_timeline_event_wrong_caused_by_is_refused_once(self):
+        for value in ("EVT-999", "Event One"):
+            with self.subTest(value=value):
+                root, _base = self.copy_repo()
+                github = FakeGitHub()
+                body = typed_form_body(
+                    "timeline event",
+                    "Event Bad Cause",
+                    {"Caused by": value},
+                )
+                result = canon_from_issue.process_issue(
+                    root, make_event(body, number=24), github, today=DATE
+                )
+                self.assertTrue(result.startswith("refused:"), result)
+                self.assertEqual(github.commits, [])
+                self.assertEqual(github.pull_requests, [])
+                self.assertEqual(len(github.comments), 1)
+                self.assertIn("Caused by", github.comments[0]["body"])
+                entries = [
+                    path
+                    for path in (root / "timeline").glob("*.md")
+                    if path.name.casefold() != "readme.md"
+                ]
+                self.assertEqual(entries, [])
+
+    def test_timeline_event_wrong_order_is_refused_once(self):
+        root, _base = self.copy_repo()
+        github = FakeGitHub()
+        body = typed_form_body(
+            "timeline event", "Event Bad Order", {"Order": "two"}
+        )
+        result = canon_from_issue.process_issue(
+            root, make_event(body, number=25), github, today=DATE
+        )
+        self.assertTrue(result.startswith("refused:"), result)
+        self.assertEqual(github.commits, [])
+        self.assertEqual(github.pull_requests, [])
+        self.assertEqual(len(github.comments), 1)
+        self.assertIn("Order", github.comments[0]["body"])
 
     def test_place_missing_scope_opens_nothing_and_comments_once(self):
         root, _base = self.copy_repo()
@@ -588,9 +690,14 @@ class TestCanonFromIssue(unittest.TestCase):
             self.assertIn(f"- {label}: OPEN", entry_text)
         self.assertIn("Status: draft", entry_text)
         self.assertIn("Scope: shared", entry_text)
+        self.assertNotIn("Date:", entry_text)
+        self.assertNotIn("Order:", entry_text)
+        self.assertNotIn("Caused by:", entry_text)
         pr_body = github.pull_requests[0]["body"]
         for label in ("Alias / title", "Role in the story"):
             self.assertIn(label, pr_body)
+        for label in ("Date", "Order", "Caused by"):
+            self.assertNotIn(label, pr_body)
         self.assert_checks_pass(root, base)
 
     def test_duplicate_place_name_opens_nothing(self):

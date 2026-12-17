@@ -9,6 +9,7 @@
   },
   "members": {
     "KingVacua": {"role": "founder"},
-    "github-actions[bot]": {"role": "canon_form_bot"}
+    "github-actions[bot]": {"role": "canon_form_bot"},
+    "dependabot[bot]": {"role": "founder"}
   }
 }

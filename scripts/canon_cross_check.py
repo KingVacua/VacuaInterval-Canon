@@ -2,25 +2,27 @@
 """Cross-check canon entries for disagreements between two files.
 
 Reads every entry file under characters/, factions/, places/ and timeline/ and
-reports four kinds of finding, each with the file, the line and the words
+reports these kinds of finding, each with the file, the line and the words
 involved:
 
 - missing ID: an ID written in an entry's text that no entry owns;
 - duplicate name: the same entry name, written the same way, with two or more
   different Canon IDs;
+- duplicate order: two timeline events with the same `Order:` number;
 - out of order event: a timeline event with a date or order that cannot be true,
-  such as an event dated before the event it names as its cause, an invalid date
-  or order, or a cause chain that loops back;
+  such as an event dated before the event in its `Caused by:` line, an invalid
+  date or order, or a cause chain that loops back;
 - looping place chain: a place named in a place entry that is itself, or a chain
   of places that loops back.
 
-Optional timeline fields are read when present: `Date: YYYY-MM-DD`, `Order: N`
-and `Cause:` / `Caused by:` (an EVT ID or an exact event name). A cause may also
-be written in prose as "caused by ..." or "cause is ...".
+Timeline fields are read only from these field lines: `Date:` (YYYY-MM-DD or a
+year), `Order:` (a whole number) and `Caused by:` (an `EVT-###` of another
+event). Free text is not read as a cause.
 
 Findings are sorted by type, then by file. The script ends with one plain line:
-`cross-check: N findings`. A missing ID and a duplicate name with two IDs exit
-1. An out of order event and a looping place chain warn and exit 0.
+`cross-check: N findings`. A missing ID, a duplicate name with two IDs and a
+duplicate order exit 1. An out of order event and a looping place chain warn and
+exit 0.
 
 Plain Python 3, no third-party packages.
 """
@@ -47,20 +49,19 @@ LINE_FIELD_RE = re.compile(
     r"^\s*(?:[-*]\s*)?([A-Za-z][A-Za-z0-9 /(),.\-]*?):\s*(.*?)\s*$"
 )
 ISO_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
-ORDER_RE = re.compile(r"^#?(\d+)$")
-CAUSE_PHRASE_RE = re.compile(
-    r"\b(?:caused\s+by|cause(?:\s+is)?)\b\s*[:\-]?\s*(.*)$", re.I
-)
+YEAR_RE = re.compile(r"^\d{4}$")
+ORDER_RE = re.compile(r"^(\d+)$")
 
 TYPE_MISSING_ID = "missing ID"
 TYPE_DUPLICATE_NAME = "duplicate name"
+TYPE_DUPLICATE_ORDER = "duplicate order"
 TYPE_OUT_OF_ORDER_EVENT = "out of order event"
 TYPE_LOOPING_PLACE_CHAIN = "looping place chain"
-HARD_TYPES = {TYPE_MISSING_ID, TYPE_DUPLICATE_NAME}
+HARD_TYPES = {TYPE_MISSING_ID, TYPE_DUPLICATE_NAME, TYPE_DUPLICATE_ORDER}
 
-DATE_LABELS = {"date", "event date", "timeline date", "story date"}
-ORDER_LABELS = {"order", "timeline order", "event order", "sequence"}
-CAUSE_LABELS = {"cause", "caused by", "caused-by"}
+DATE_LABELS = {"date"}
+ORDER_LABELS = {"order"}
+CAUSE_LABELS = {"caused by"}
 OPEN_VALUES = {"", "open", "tbd", "unknown", "none", "n/a", "unreleased"}
 
 TITLE_RE = entry_check.H1_RE
@@ -95,10 +96,22 @@ class Finding:
         )
 
 
+@dataclass(frozen=True)
+class EventDate:
+    year: int
+    month: int | None = None
+    day: int | None = None
+
+    def __str__(self):
+        if self.month is None or self.day is None:
+            return f"{self.year:04d}"
+        return f"{self.year:04d}-{self.month:02d}-{self.day:02d}"
+
+
 @dataclass
 class TimelineData:
     entry: Entry
-    date: dt.date | None = None
+    date: EventDate | None = None
     date_raw: str = ""
     date_line: int = 0
     date_seen: bool = False
@@ -329,31 +342,40 @@ def cycle_findings(by_rel, edges, kind, describe):
 
 def parse_date(raw):
     text = raw.strip()
+    if YEAR_RE.fullmatch(text):
+        year = int(text)
+        return EventDate(year) if year >= 1 else None
     if not ISO_DATE_RE.fullmatch(text):
         return None
     try:
-        return dt.date.fromisoformat(text)
+        value = dt.date.fromisoformat(text)
     except ValueError:
         return None
+    return EventDate(value.year, value.month, value.day)
+
+
+def date_is_before(left, right):
+    if left.month is not None and right.month is not None:
+        return (left.year, left.month, left.day) < (
+            right.year,
+            right.month,
+            right.day,
+        )
+    return left.year < right.year
 
 
 def timeline_data(entries):
     timeline = [entry for entry in entries if entry.folder == "timeline"]
     by_rel = {entry.rel: entry for entry in timeline}
     by_id = defaultdict(list)
-    by_name = defaultdict(list)
     for entry in timeline:
         if entry.canon_id:
             by_id[entry.canon_id].append(entry)
-        if entry.name:
-            by_name[entry.name].append(entry)
-    event_names = set(by_name)
     data = {}
     for entry in timeline:
         info = TimelineData(entry=entry)
-        cause_fields = []
-        parsed_fields = field_lines(entry)
-        for number, label, value in parsed_fields:
+        causes = []
+        for number, label, value in field_lines(entry):
             key = label.casefold()
             if key in DATE_LABELS and not info.date_seen:
                 if value.strip().casefold() in OPEN_VALUES:
@@ -375,32 +397,13 @@ def timeline_data(entries):
                 else:
                     info.order = None
             elif key in CAUSE_LABELS:
-                cause_fields.append((number, value))
-        segments = list(cause_fields)
-        cause_line_numbers = {number for number, _value in cause_fields}
-        for number, line in enumerate(entry.lines, start=1):
-            if number in cause_line_numbers:
-                continue
-            match = CAUSE_PHRASE_RE.search(line)
-            if match:
-                segments.append((number, match.group(1)))
-        causes = []
-        for number, segment in segments:
-            targets = []
-            for match in TIMELINE_ID_RE.finditer(segment):
-                for target in by_id.get(match.group(0), []):
-                    if all(target.rel != item.rel for item in targets):
-                        targets.append(target)
-            for name in find_name_mentions(segment, event_names):
-                for target in by_name.get(name, []):
-                    if all(target.rel != item.rel for item in targets):
-                        targets.append(target)
-            for target in targets:
-                if all(
-                    not (target.rel == item.rel and number == line)
-                    for item, line in causes
-                ):
-                    causes.append((target, number))
+                for match in TIMELINE_ID_RE.finditer(value):
+                    for target in by_id.get(match.group(0), []):
+                        if all(
+                            not (target.rel == item.rel and number == line)
+                            for item, line in causes
+                        ):
+                            causes.append((target, number))
         info.causes = causes
         data[entry.rel] = info
     return data, by_rel
@@ -420,6 +423,7 @@ def timeline_findings(entries):
     data, by_rel = timeline_data(entries)
     findings = []
     cause_edges = defaultdict(list)
+    by_order = defaultdict(list)
     for entry in sorted(by_rel.values(), key=lambda item: item.rel):
         info = data[entry.rel]
         if info.date_seen and info.date is None:
@@ -428,7 +432,8 @@ def timeline_findings(entries):
                     TYPE_OUT_OF_ORDER_EVENT,
                     entry.rel,
                     info.date_line,
-                    f"date '{info.date_raw}' is not a real YYYY-MM-DD date",
+                    f"date '{info.date_raw}' is not a date like YYYY-MM-DD or "
+                    "a year",
                 )
             )
         if info.order_seen and info.order is None:
@@ -437,9 +442,12 @@ def timeline_findings(entries):
                     TYPE_OUT_OF_ORDER_EVENT,
                     entry.rel,
                     info.order_line,
-                    f"order '{info.order_raw}' is not a positive whole number",
+                    f"order '{info.order_raw}' is not a whole number greater "
+                    "than 0",
                 )
             )
+        if info.order is not None:
+            by_order[info.order].append(info)
         for target, cause_line in info.causes or []:
             if target.rel == entry.rel:
                 findings.append(
@@ -456,7 +464,7 @@ def timeline_findings(entries):
             if (
                 info.date is not None
                 and target_info.date is not None
-                and info.date < target_info.date
+                and date_is_before(info.date, target_info.date)
             ):
                 findings.append(
                     Finding(
@@ -482,6 +490,26 @@ def timeline_findings(entries):
                         f"{target_info.order}",
                     )
                 )
+    for order in sorted(by_order):
+        group = sorted(
+            by_order[order], key=lambda info: (info.entry.rel, info.order_line)
+        )
+        if len(group) < 2:
+            continue
+        first = group[0]
+        others = ", ".join(
+            f"{info.entry.rel}:{info.order_line} "
+            f"({info.entry.canon_id or 'no ID'})"
+            for info in group[1:]
+        )
+        findings.append(
+            Finding(
+                TYPE_DUPLICATE_ORDER,
+                first.entry.rel,
+                first.order_line,
+                f"order {order} is also used by {others}",
+            )
+        )
     findings.extend(
         cycle_findings(
             by_rel,

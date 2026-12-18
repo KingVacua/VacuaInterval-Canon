@@ -9,6 +9,13 @@ Newest first. Each entry lists what changed and what it affects downstream.
 - Affects game (class / level / ability):
 - Approved by:
 
+## 2026-12-18
+- Date: 2026-12-18
+- Change: Renamed the game from Rift Wardens to Unacceptable Online in README.md and BOUNDARIES.md. The GitHub repo name stays VacuaInterval-RiftWardens.
+- Affects comic: none (title wording only)
+- Affects game: Unacceptable Online is now the game title in both docs
+- Approved by: pending review
+
 ## 2026-12-16
 - Date: 2026-12-16
 - Change: Added docs/CROSS-CHECK.md (and stopped ignoring it in .gitignore) to say what the cross-check compares, the current result (0 findings and no timeline entries yet) and how to run it. Added an end-to-end phone form test in tests/test_phone_form_e2e.py for the four entry types, a test that fails when .github/ISSUE_TEMPLATE/new-canon-entry.yml gains or renames a field that scripts/canon_from_issue.py does not read, and a refusal test that changes no file. Added a doc truth check in scripts/doc_truth_check.py to keep the cross-check report claims true, with tests in tests/test_cross_check_doc_truth.py.

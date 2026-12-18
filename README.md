@@ -1,6 +1,6 @@
 # VacuaInterval Canon
 
-Single source of truth for the VacuaInterval universe. Both the graphic novel and the multiplayer game (Rift Wardens) draw from this repo.
+Single source of truth for the VacuaInterval universe. Both the graphic novel and the multiplayer game (Unacceptable Online) draw from this repo.
 
 See [docs/CANON-INDEX.md](docs/CANON-INDEX.md) for the generated list of every canon entry by type, with its status and summary.
 
@@ -18,7 +18,7 @@ See [docs/CANON-INDEX.md](docs/CANON-INDEX.md) for the generated list of every c
 ## Rules
 1. Canon changes go through pull requests approved by the owner.
 2. Every change gets a changelog entry listing affected comic issues and game content.
-3. Downstream repos (GraphicNovel, Rift Wardens) read from here and never redefine canon locally.
+3. Downstream repos (GraphicNovel, Unacceptable Online) read from here and never redefine canon locally.
 
 ## Add an entry from a phone
 Open a new issue in the GitHub app and choose the New canon entry form. Pick the type, fill in the name, a one-line summary and the fields you know, then tick the draft box. The `canon-from-issue.yml` workflow turns the form into a new draft entry file and a changelog line, and opens a pull request on a branch named for the issue. Fields you left empty say OPEN, and the pull request lists them. If a required value is missing or the name already exists, the workflow comments on the issue and opens nothing. Only KingVacua can add entries with this form.

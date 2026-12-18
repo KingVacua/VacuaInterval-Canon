@@ -1,13 +1,13 @@
 # Boundaries: Graphic Novel vs. Game
 
-The graphic novel and the multiplayer game (Rift Wardens) are two separate products that share one universe. This file defines where each one starts and stops.
+The graphic novel and the multiplayer game (Unacceptable Online) are two separate products that share one universe. This file defines where each one starts and stops.
 
 ## 1. One-way dependency
 
 ```
         Canon (this repo)
          /            \
-   GraphicNovel     RiftWardens
+   GraphicNovel     Unacceptable Online
 ```
 
 - Canon feeds both products.
@@ -16,7 +16,7 @@ The graphic novel and the multiplayer game (Rift Wardens) are two separate produ
 
 ## 2. What belongs where
 
-| Content | Canon | GraphicNovel | RiftWardens |
+| Content | Canon | GraphicNovel | Unacceptable Online |
 |---|---|---|---|
 | Character identity, origin, motivation, relationships | Owns | Reads | Reads |
 | Factions, world rules, timeline | Owns | Reads | Reads |
@@ -65,7 +65,7 @@ The owner (Vacua) resolves disputes and records the outcome in CANON-CHANGELOG.m
 ## 7. Access separation
 
 - Book contributors (writer, penciller, inker, colorist, letterer) have write access to GraphicNovel only, and read access to Canon.
-- Game contributors (developer, designer, QA) have write access to RiftWardens only, and read access to Canon.
+- Game contributors (developer, designer, QA) have write access to Unacceptable Online only, and read access to Canon.
 - Only the owner approves changes to Canon, `roles.json` and the workflows.
 - Unreleased material in one product is not shared with the other team beyond what its Canon entry needs.
 

@@ -13,7 +13,7 @@ REPO = Path(__file__).resolve().parents[1]
 SCRIPT = REPO / "scripts" / "canon_from_issue.py"
 GIT = ["git", "-c", "user.name=test", "-c", "user.email=test@example.com"]
 REPO_NAME = "KingVacua/VacuaInterval-Canon"
-DATE = "2026-12-16"
+DATE = "2026-12-18"
 
 spec = importlib.util.spec_from_file_location("canon_from_issue", SCRIPT)
 canon_from_issue = importlib.util.module_from_spec(spec)

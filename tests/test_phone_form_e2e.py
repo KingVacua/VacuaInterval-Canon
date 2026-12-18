@@ -17,7 +17,7 @@ SCRIPT = REPO / "scripts" / "canon_from_issue.py"
 FORM_TEMPLATE = REPO / ".github" / "ISSUE_TEMPLATE" / "new-canon-entry.yml"
 GIT = ["git", "-c", "user.name=test", "-c", "user.email=test@example.com"]
 REPO_NAME = "KingVacua/VacuaInterval-Canon"
-DATE = "2026-12-16"
+DATE = "2026-12-18"
 DRAFT_TICK = "- [X] This entry is a draft, not LOCKED."
 
 spec = importlib.util.spec_from_file_location("canon_from_issue", SCRIPT)

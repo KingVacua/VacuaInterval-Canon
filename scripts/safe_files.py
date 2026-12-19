@@ -288,24 +288,67 @@ def checked_write_target(root, target, label, *, allow_outside=False):
         if probe == probe.parent:
             break
         probe = probe.parent
-    if probe.exists() and not probe.is_dir():
-        raise CheckError(f"{label}: parent path is not a directory")
+    if probe.exists():
+        if not probe.is_dir():
+            raise CheckError(f"{label}: parent path is not a directory")
+        try:
+            parent_info = probe.stat()
+        except OSError as exc:
+            reason = exc.strerror or "cannot access folder"
+            raise CheckError(f"{label}: {reason}") from exc
+        if parent_info.st_mode & 0o222 == 0:
+            raise CheckError(f"{label}: folder is read-only")
     return candidate
 
 
-def write_text_file(root, target, label, text, *, allow_outside=False):
-    candidate = checked_write_target(
-        root, target, label, allow_outside=allow_outside
-    )
-    candidate.parent.mkdir(parents=True, exist_ok=True)
-    fd, temp_name = tempfile.mkstemp(
-        dir=str(candidate.parent), prefix=".canon-write-"
-    )
+def _enforce_locked_sections(label, old_bytes, new_text):
+    """Refuse any write that changes a LOCKED shared-source section."""
+    try:
+        old_text = old_bytes.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        return
+    if "VACUA-CANON-SOURCE" not in old_text:
+        return
+    import canon_source
+
+    old_doc = canon_source.parse_text(old_text, label)
+    if not any(section["status"] == "LOCKED" for section in old_doc.sections):
+        return
+    try:
+        new_doc = canon_source.parse_text(new_text, label)
+    except CheckError as exc:
+        raise CheckError(f"{label}: LOCKED sections must be preserved") from exc
+    canon_source._assert_locked_unchanged(old_doc, new_doc, label)
+
+
+def _atomic_write_bytes(candidate, label, data):
+    try:
+        candidate.parent.mkdir(parents=True, exist_ok=True)
+    except OSError as exc:
+        reason = exc.strerror or "cannot create folder"
+        raise CheckError(f"{label}: {reason}") from exc
+    try:
+        fd, temp_name = tempfile.mkstemp(
+            dir=str(candidate.parent), prefix=".canon-write-"
+        )
+    except OSError as exc:
+        reason = exc.strerror or "cannot create temporary file"
+        raise CheckError(f"{label}: {reason}") from exc
     try:
         with os.fdopen(fd, "wb") as handle:
-            handle.write(text.encode("utf-8"))
+            handle.write(data)
+            handle.flush()
+            os.fsync(handle.fileno())
         os.chmod(temp_name, 0o644)
         os.replace(temp_name, candidate)
+        try:
+            dir_fd = os.open(candidate.parent, os.O_RDONLY)
+            try:
+                os.fsync(dir_fd)
+            finally:
+                os.close(dir_fd)
+        except OSError:
+            pass
     except OSError as exc:
         try:
             os.unlink(temp_name)
@@ -313,6 +356,28 @@ def write_text_file(root, target, label, text, *, allow_outside=False):
             pass
         reason = exc.strerror or "cannot write file"
         raise CheckError(f"{label}: {reason}") from exc
+    except Exception:
+        try:
+            os.unlink(temp_name)
+        except OSError:
+            pass
+        raise
+
+
+def write_text_file(
+    root, target, label, text, *, allow_outside=False, encoding="utf-8"
+):
+    candidate = checked_write_target(
+        root, target, label, allow_outside=allow_outside
+    )
+    if candidate.exists():
+        try:
+            old_bytes = candidate.read_bytes()
+        except OSError as exc:
+            reason = exc.strerror or "cannot read file"
+            raise CheckError(f"{label}: {reason}") from exc
+        _enforce_locked_sections(label, old_bytes, text)
+    _atomic_write_bytes(candidate, label, text.encode(encoding))
     return candidate
 
 
@@ -320,11 +385,18 @@ def append_text_file(root, target, label, text, *, allow_outside=True):
     candidate = checked_write_target(
         root, target, label, allow_outside=allow_outside
     )
-    candidate.parent.mkdir(parents=True, exist_ok=True)
-    try:
-        with candidate.open("a", encoding="utf-8") as handle:
-            handle.write(text)
-    except OSError as exc:
-        reason = exc.strerror or "cannot write file"
-        raise CheckError(f"{label}: {reason}") from exc
+    old_bytes = b""
+    if candidate.exists():
+        try:
+            old_bytes = candidate.read_bytes()
+        except OSError as exc:
+            reason = exc.strerror or "cannot read file"
+            raise CheckError(f"{label}: {reason}") from exc
+        try:
+            old_text = old_bytes.decode("utf-8-sig")
+        except UnicodeDecodeError:
+            old_text = ""
+        if old_text:
+            _enforce_locked_sections(label, old_bytes, old_text + text)
+    _atomic_write_bytes(candidate, label, old_bytes + text.encode("utf-8"))
     return candidate

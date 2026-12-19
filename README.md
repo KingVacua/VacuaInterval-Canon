@@ -42,6 +42,7 @@ matching file names and a changelog entry; timeline `Date:`, `Order:` and
 The `cross-check` job stops a merge when it finds a missing ID, a duplicate name with two IDs or a duplicate order.
 The `cross-check` job only warns, and asks for a look, when it finds an out-of-order timeline event or a looping place chain.
 `scripts/pairing_check.py` fails when a character, faction, place or timeline event entry changes without a change to CANON-CHANGELOG.md.
+All check scripts use strict file reads through `scripts/safe_files.py`. A missing, empty, corrupt, unreadable, oversized, wrong-type or escaping-symlink canon or index file gives one plain `Error:` line that names the file and exit 1. An unknown or duplicate field, an overlong line or a control character also fails. Bad arguments give one plain `Error:` line and exit 1, and check scripts change no file. `scripts/canon_from_issue.py` accepts only the owner and changes no file when a value is bad or missing; if a local check fails after the draft is written, it rolls the draft back.
 `scripts/roles_check.py` checks the changed files of a push or pull request against `roles.json`.
 Area map: `characters/`, `factions/`, `places/`, `timeline/`, `CANON-CHANGELOG.md` and `docs/CANON-INDEX.md` need writer, founder or the canon form bot; `style-guide/` needs artist or founder; `roles.json`, `.github/workflows/` and the rest of the repo need founder.
 

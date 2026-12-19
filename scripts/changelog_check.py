@@ -3,12 +3,22 @@
 
 Every dated section must have a Date, Change, Affects comic, Affects game and
 Approved by line. Dates must be real and run newest first. Paths, Canon IDs and
-file names named in a Change line must exist in the repo.
+file names named in a Change line must exist in the repo. Duplicate or unknown
+fields fail, and missing, empty, corrupt, unreadable, oversized, wrong-type or
+escaping-symlink files are reported as one plain Error line.
 """
+import os
 import re
 import sys
 from datetime import date
 from pathlib import Path
+
+sys.dont_write_bytecode = True
+SCRIPT_DIR = Path(__file__).resolve().parent
+if str(SCRIPT_DIR) not in sys.path:
+    sys.path.insert(0, str(SCRIPT_DIR))
+import safe_files
+from safe_files import CheckError
 
 CHANGELOG = Path("CANON-CHANGELOG.md")
 SECTION_RE = re.compile(r"^##\s+(.*?)\s*$")
@@ -19,6 +29,9 @@ FIELD_RE = re.compile(
     r"Affects game(?:\s*\([^)]*\))?|Approved by)"
     r"\s*:\s*(.*?)\s*$",
     re.I,
+)
+ANY_FIELD_RE = re.compile(
+    r"^\s*(?:[-*]\s*)?([A-Za-z][A-Za-z0-9 /(),.\-]*?):"
 )
 CANON_ID_RE = re.compile(r"\b(?:CHR|FCT|PLC|EVT)-\d{3}\b")
 ID_FOLDERS = (
@@ -39,6 +52,7 @@ FILE_RE = re.compile(
     re.I,
 )
 REQUIRED_FIELDS = ("Change", "Affects comic", "Affects game", "Approved by")
+KNOWN_FIELDS = set(REQUIRED_FIELDS) | {"Date"}
 
 
 def normalize_label(raw):
@@ -73,26 +87,44 @@ def parse_sections(text):
 
 
 def repo_files(root):
-    return [
-        path
-        for path in root.rglob("*")
-        if path.is_file() and ".git" not in path.parts
-    ]
+    root_abs = Path(root).resolve()
+    found = []
+    try:
+        walker = os.walk(root_abs, followlinks=False)
+        for directory, dirnames, filenames in walker:
+            dirnames[:] = sorted(
+                name for name in dirnames if name != ".git"
+            )
+            base = Path(directory)
+            for name in sorted(filenames):
+                path = base / name
+                if path.is_symlink():
+                    try:
+                        if not safe_files.is_within(
+                            path.resolve(strict=False), root_abs
+                        ):
+                            continue
+                    except OSError:
+                        continue
+                if path.is_file():
+                    found.append(path)
+    except OSError as exc:
+        raise CheckError(f"repository files: cannot scan ({exc})") from exc
+    found.sort(key=lambda item: item.relative_to(root_abs).as_posix())
+    return found
 
 
 def canon_ids(root):
+    root_abs = Path(root).resolve()
     ids = set()
     for folder, prefix in ID_FOLDERS:
-        base = root / folder
-        if not base.is_dir():
-            continue
+        paths, errors = safe_files.scan_entries(root_abs, folder)
+        if errors:
+            raise CheckError(errors[0])
         pattern = re.compile(rf"^Canon ID:\s*({prefix}-\d{{3}})\s*$", re.M)
-        for path in base.rglob("*.md"):
-            if not path.is_file():
-                continue
-            if path.name.startswith("_") or path.name.casefold() == "readme.md":
-                continue
-            text = path.read_text(encoding="utf-8", errors="replace")
+        for path in paths:
+            rel = path.relative_to(root_abs).as_posix()
+            text = safe_files.read_text_file(root_abs, path, rel)
             for match in pattern.finditer(text):
                 if match.group(1) != f"{prefix}-000":
                     ids.add(match.group(1))
@@ -111,10 +143,22 @@ def change_references(value):
     return paths, files, ids
 
 
+def exists_inside(root, rel):
+    root_abs = Path(root).resolve()
+    candidate = root_abs / rel
+    try:
+        resolved = candidate.resolve(strict=True)
+    except OSError:
+        return False
+    if not safe_files.is_within(resolved, root_abs):
+        return False
+    return candidate.is_file()
+
+
 def check_references(root, label, value, files, ids, errors):
     paths, names, named_ids = change_references(value)
     for path in sorted(paths):
-        if not (root / path).is_file():
+        if not exists_inside(root, path):
             errors.append(
                 f"CANON-CHANGELOG.md: {label}: field 'Change' names path "
                 f"'{path}', which does not exist"
@@ -134,15 +178,20 @@ def check_references(root, label, value, files, ids, errors):
             )
 
 
-def main():
-    if not CHANGELOG.is_file():
-        print("Error: CANON-CHANGELOG.md is missing")
-        sys.exit(1)
-
+def main(argv=None):
+    args = sys.argv[1:] if argv is None else list(argv)
+    safe_files.reject_unexpected_args(args, "Usage: changelog_check.py")
     root = Path(".")
-    text = CHANGELOG.read_text(encoding="utf-8", errors="replace")
-    files = repo_files(root)
-    ids = canon_ids(root)
+    try:
+        root_abs = safe_files.resolved_root(root)
+        text = safe_files.read_text_file(
+            root_abs, root_abs / CHANGELOG, "CANON-CHANGELOG.md"
+        )
+        files = repo_files(root_abs)
+        ids = canon_ids(root_abs)
+    except CheckError as exc:
+        safe_files.plain_error(str(exc))
+        return 1
     errors = []
     previous_date = None
     previous_raw = None
@@ -153,12 +202,30 @@ def main():
             continue
 
         fields = {}
+        field_lines = {}
+        label = heading or "unnamed section"
         for line in section["lines"]:
             match = FIELD_RE.match(line)
             if match:
-                label = normalize_label(match.group(1))
-                if label not in fields:
-                    fields[label] = match.group(2).strip()
+                field_label = normalize_label(match.group(1))
+                if field_label in fields:
+                    errors.append(
+                        f"CANON-CHANGELOG.md: {label}: field "
+                        f"'{field_label}' appears more than once"
+                    )
+                    continue
+                fields[field_label] = match.group(2).strip()
+                field_lines[field_label] = line
+                continue
+            any_match = ANY_FIELD_RE.match(line)
+            if any_match:
+                raw = any_match.group(1).strip()
+                if raw and raw.casefold() not in {
+                    name.casefold() for name in KNOWN_FIELDS
+                }:
+                    errors.append(
+                        f"CANON-CHANGELOG.md: {label}: unknown field '{raw}'"
+                    )
 
         heading_match = HEADING_DATE_RE.match(heading)
         heading_raw = heading_match.group(1) if heading_match else None
@@ -236,16 +303,17 @@ def main():
 
         if fields.get("Change"):
             check_references(
-                root, label, fields["Change"], files, ids, errors
+                root_abs, label, fields["Change"], files, ids, errors
             )
 
     if errors:
         print(f"{len(errors)} problem(s):")
         for error in errors:
             print(" -", error)
-        sys.exit(1)
+        return 1
     print("OK: changelog passed all checks")
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

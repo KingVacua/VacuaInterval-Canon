@@ -12,12 +12,18 @@ Area map:
 Reads changed files from BASE_SHA (push or pull request) with a fallback to
 the previous commit, or takes file names on the command line.
 """
-import argparse
 import json
 import os
 import subprocess
 import sys
 from pathlib import Path
+
+sys.dont_write_bytecode = True
+SCRIPT_DIR = Path(__file__).resolve().parent
+if str(SCRIPT_DIR) not in sys.path:
+    sys.path.insert(0, str(SCRIPT_DIR))
+import safe_files
+from safe_files import CheckError
 
 LABEL = "roles.json"
 REQUIRED_ROLES = ("founder", "writer", "game_designer", "artist", "guest")
@@ -39,11 +45,20 @@ ZERO_SHA = "0" * 40
 def load_roles(path):
     """Return (data, errors) for roles.json. Never guess a default permission."""
     errors = []
-    if not path.is_file():
+    path = Path(path)
+    if not path.exists() and not path.is_symlink():
         return None, [f"{LABEL}: missing"]
+    root = path.parent if str(path.parent) else Path(".")
     try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-    except (ValueError, OSError) as exc:
+        raw = safe_files.read_text_file(root, path, LABEL)
+    except CheckError as exc:
+        message = str(exc)
+        if message == f"{LABEL}: file is missing":
+            return None, [f"{LABEL}: missing"]
+        return None, [message]
+    try:
+        data = json.loads(raw)
+    except ValueError as exc:
         return None, [f"{LABEL}: invalid JSON: {exc}"]
     if not isinstance(data, dict):
         return None, [f"{LABEL}: invalid: top level must be an object"]
@@ -57,29 +72,64 @@ def load_roles(path):
         errors.append(f"{LABEL}: missing 'members'")
         members = {}
 
+    for key in sorted(set(data) - {"roles", "members"}):
+        errors.append(f"{LABEL}: unknown top-level field '{key}'")
+
     for role in REQUIRED_ROLES:
         if role not in roles:
             errors.append(f"{LABEL}: missing role '{role}'")
 
     valid_roles = {}
     for role, info in roles.items():
+        if not isinstance(role, str) or not role.strip():
+            errors.append(f"{LABEL}: role name must be a non-empty string")
+            continue
         if not isinstance(info, dict) or not isinstance(info.get("perms"), list):
             errors.append(
                 f"{LABEL}: role '{role}' is missing permission list 'perms'"
             )
             continue
+        unknown = sorted(set(info) - {"title", "perms"})
+        for field in unknown:
+            errors.append(
+                f"{LABEL}: role '{role}' has unknown field '{field}'"
+            )
+        if "title" in info and not isinstance(info["title"], str):
+            errors.append(
+                f"{LABEL}: role '{role}' field 'title' must be a string"
+            )
+        perms = info["perms"]
+        bad_perm = False
+        for perm in perms:
+            if not isinstance(perm, str) or not perm.strip():
+                errors.append(
+                    f"{LABEL}: role '{role}' has a non-string permission"
+                )
+                bad_perm = True
+                break
+        if bad_perm:
+            continue
         valid_roles[role] = info
-        if role != "founder" and "*" in info["perms"]:
+        if role != "founder" and "*" in perms:
             errors.append(
                 f"{LABEL}: only founder may hold '*', found in '{role}'"
             )
 
-    for person, info in members.items():
+    for person in sorted(members):
+        info = members[person]
+        if not isinstance(person, str) or not person.strip():
+            errors.append(f"{LABEL}: member name must be a non-empty string")
+            continue
         if not isinstance(info, dict):
             errors.append(f"{LABEL}: member '{person}' is not an object")
             continue
+        unknown = sorted(set(info) - {"role"})
+        for field in unknown:
+            errors.append(
+                f"{LABEL}: member '{person}' has unknown field '{field}'"
+            )
         role = info.get("role")
-        if role not in roles:
+        if not isinstance(role, str) or role not in roles:
             errors.append(
                 f"{LABEL}: member '{person}' has missing role '{role}'"
             )
@@ -116,6 +166,14 @@ def changed_files():
         )
         return [line for line in out.splitlines() if line]
     except (subprocess.CalledProcessError, OSError):
+        try:
+            subprocess.check_output(
+                ["git", "rev-parse", "--is-inside-work-tree"],
+                text=True,
+                stderr=subprocess.DEVNULL,
+            )
+        except (subprocess.CalledProcessError, OSError) as exc:
+            raise CheckError("git: not a git repository") from exc
         return []
 
 
@@ -149,23 +207,26 @@ def allowed_people(roles, members, perm):
 
 
 def fail(errors):
-    print(f"{len(errors)} problem(s):")
-    for error in errors:
-        print(" -", error)
-    sys.exit(1)
+    safe_files.plain_error("; ".join(str(error) for error in errors))
+    return 1
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+def main(argv=None):
+    parser = safe_files.PlainArgumentParser(description=__doc__)
     parser.add_argument("--actor", help="person making the change")
     parser.add_argument("--files-from", help="file with one changed path per line")
     parser.add_argument("files", nargs="*", help="changed files")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
 
     root = Path(".")
-    data, errors = load_roles(root / "roles.json")
+    try:
+        root_abs = safe_files.resolved_root(root)
+    except CheckError as exc:
+        safe_files.plain_error(str(exc))
+        return 1
+    data, errors = load_roles(root_abs / "roles.json")
     if data is None:
-        fail(errors)
+        return fail(errors)
 
     actor = (
         args.actor
@@ -173,23 +234,34 @@ def main():
         or os.environ.get("GITHUB_ACTOR", "")
     ).strip()
     if not actor:
-        fail([f"{LABEL}: actor is missing (set --actor or ACTOR)"])
+        return fail([f"{LABEL}: actor is missing (set --actor or ACTOR)"])
     if actor.startswith("-") or "/" in actor or "\\" in actor or ".." in actor:
-        fail([f"invalid actor '{actor}': must be a plain member name"])
+        return fail([f"invalid actor '{actor}': must be a plain member name"])
 
     changed = [path.replace("\\", "/") for path in args.files]
     if args.files_from:
         try:
-            lines = Path(args.files_from).read_text(encoding="utf-8").splitlines()
-        except OSError as exc:
-            fail([f"cannot read changed files list: {exc}"])
+            raw = safe_files.read_text_file(
+                root_abs,
+                Path(args.files_from),
+                str(args.files_from),
+                allow_empty=True,
+            )
+        except CheckError as exc:
+            safe_files.plain_error(str(exc))
+            return 1
+        lines = raw.splitlines()
         changed.extend(
             line.strip().replace("\\", "/") for line in lines if line.strip()
         )
     if not changed and not args.files_from:
-        changed = [
-            path.replace("\\", "/") for path in changed_files()
-        ]
+        try:
+            changed = [
+                path.replace("\\", "/") for path in changed_files()
+            ]
+        except CheckError as exc:
+            safe_files.plain_error(str(exc))
+            return 1
 
     errors = []
     if actor not in data["members"]:
@@ -213,12 +285,13 @@ def main():
             )
 
     if errors:
-        fail(errors)
+        return fail(errors)
     print(
         f"OK: role check passed for {actor} "
         f"({len(changed)} changed file(s))"
     )
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

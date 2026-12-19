@@ -9,15 +9,22 @@ first line of its summary, and the totals and generated date at the top.
 It reads only what is in the files. A missing summary prints 'no summary' and
 is counted at the bottom as a line to fill. A missing or malformed Canon ID is
 listed at the bottom as needs attention with the file name and the reason, and
-is never repaired.
+is never repaired. Bad input is reported as one plain Error line and the index
+is not changed.
 """
 from __future__ import annotations
 
-import argparse
 import datetime as dt
 import re
 import sys
 from pathlib import Path
+
+sys.dont_write_bytecode = True
+SCRIPT_DIR = Path(__file__).resolve().parent
+if str(SCRIPT_DIR) not in sys.path:
+    sys.path.insert(0, str(SCRIPT_DIR))
+import safe_files
+from safe_files import CheckError
 
 INDEX_REL = Path("docs/CANON-INDEX.md")
 CHANGELOG_NAME = "CANON-CHANGELOG.md"
@@ -37,12 +44,23 @@ SUMMARY_HEADING_RE = re.compile(r"^##\s+Summary\s*$", re.I)
 CANON_ID_RE = re.compile(r"\b(?:CHR|FCT|PLC|EVT)-\d{3}\b")
 
 
-def parse_fields(text):
+def parse_fields(text, rel=None):
     fields = {}
-    for line in text.splitlines():
+    first_seen = {}
+    for number, line in enumerate(text.splitlines(), start=1):
         match = FIELD_RE.match(line)
         if match:
-            fields[match.group(1).strip().casefold()] = match.group(2).strip()
+            raw = match.group(1).strip()
+            key = raw.casefold()
+            if key in first_seen:
+                if rel is not None:
+                    raise CheckError(
+                        f"{rel}: line {number}: field '{raw}' appears more "
+                        f"than once (first on line {first_seen[key]})"
+                    )
+                continue
+            first_seen[key] = number
+            fields[key] = match.group(2).strip()
     return fields
 
 
@@ -59,24 +77,15 @@ def title_of(text):
 
 
 def entry_files(root, folder):
-    base = root / folder
-    if not base.is_dir():
-        return []
-    found = []
-    for path in sorted(base.rglob("*.md")):
-        if not path.is_file():
-            continue
-        if path.name.startswith("_") or path.name.casefold() == "readme.md":
-            continue
-        found.append(path)
-    return found
+    paths, _errors = safe_files.scan_entries(root, folder)
+    return paths
 
 
 def read_changelog(root):
-    path = root / CHANGELOG_NAME
-    if not path.is_file():
-        return ""
-    return path.read_text(encoding="utf-8", errors="replace")
+    root_abs = Path(root).resolve()
+    return safe_files.read_text_file(
+        root_abs, root_abs / CHANGELOG_NAME, CHANGELOG_NAME
+    )
 
 
 def first_line(value):
@@ -121,13 +130,16 @@ def cap_summary(summary):
 
 
 def collect_entries(root):
-    root = Path(root)
+    root_abs = Path(root).resolve()
     entries = []
     for label, folder, prefix in TYPE_SPECS:
-        for path in entry_files(root, folder):
-            rel = path.relative_to(root).as_posix()
-            text = path.read_text(encoding="utf-8", errors="replace")
-            fields = parse_fields(text)
+        paths, errors = safe_files.scan_entries(root_abs, folder)
+        if errors:
+            raise CheckError(errors[0])
+        for path in paths:
+            rel = path.relative_to(root_abs).as_posix()
+            text = safe_files.read_text_file(root_abs, path, rel)
+            fields = parse_fields(text, rel)
             canon_id = field_value(fields, "Canon ID")
             name = (
                 title_of(text)
@@ -172,10 +184,10 @@ def generated_date(today=None):
 
 
 def build_index_text(root, today=None):
-    root = Path(root)
-    read_changelog(root)
+    root_abs = Path(root).resolve()
+    read_changelog(root_abs)
     date_text = generated_date(today)
-    entries = collect_entries(root)
+    entries = collect_entries(root_abs)
     lines = [
         "# Canon Index",
         "",
@@ -220,17 +232,22 @@ def build_index_text(root, today=None):
 
 
 def write_index(root, output=None, today=None):
-    root = Path(root)
-    target = Path(output) if output is not None else root / INDEX_REL
-    if not target.is_absolute() and output is not None:
-        target = root / target
-    target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_text(build_index_text(root, today), encoding="utf-8")
-    return target
+    root_abs = safe_files.resolved_root(root)
+    target = Path(output) if output is not None else root_abs / INDEX_REL
+    if not target.is_absolute():
+        target = root_abs / target
+    text = build_index_text(root_abs, today)
+    try:
+        shown = target.resolve(strict=False).relative_to(root_abs).as_posix()
+    except ValueError:
+        shown = target.as_posix()
+    return safe_files.write_text_file(
+        root_abs, target, shown, text, allow_outside=False
+    )
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = safe_files.PlainArgumentParser(description=__doc__)
     parser.add_argument("--root", default=".", help="repository root")
     parser.add_argument(
         "--output",
@@ -245,11 +262,18 @@ def main(argv=None):
     args = parser.parse_args(argv)
     root = Path(args.root)
     try:
-        target = write_index(root, args.output, args.date)
-    except ValueError:
-        print("Error: the date is not a real date.", file=sys.stderr)
+        root_abs = safe_files.resolved_root(root)
+        target = write_index(root_abs, args.output, args.date)
+    except CheckError as exc:
+        safe_files.plain_error(str(exc))
         return 1
-    shown = target.relative_to(root).as_posix() if target.is_relative_to(root) else str(target)
+    except (TypeError, ValueError):
+        safe_files.plain_error("the date is not a real date.")
+        return 1
+    try:
+        shown = target.resolve(strict=False).relative_to(root_abs).as_posix()
+    except ValueError:
+        shown = str(target)
     print(f"OK: wrote {shown}")
     return 0
 

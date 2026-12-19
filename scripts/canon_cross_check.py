@@ -37,10 +37,13 @@ from collections import defaultdict
 from dataclasses import dataclass
 from pathlib import Path
 
+sys.dont_write_bytecode = True
 SCRIPT_DIR = Path(__file__).resolve().parent
 if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 import entry_check
+import safe_files
+from safe_files import CheckError
 
 ENTRY_FOLDERS = ("characters", "factions", "places", "timeline")
 CANON_ID_RE = re.compile(r"(?<![A-Za-z0-9-])(?:CHR|FCT|PLC|EVT)-\d{3}(?![A-Za-z0-9-])")
@@ -123,15 +126,47 @@ class TimelineData:
 
 
 def load_entries(root):
-    root = Path(root)
+    root = Path(root).resolve()
     entries = []
+    seen_ids = {}
     for folder in ENTRY_FOLDERS:
-        for path in entry_check.entry_files(root, folder):
+        paths, errors = safe_files.scan_entries(root, folder)
+        if errors:
+            raise CheckError(errors[0])
+        for path in paths:
             rel = path.relative_to(root).as_posix()
-            text = path.read_text(encoding="utf-8", errors="replace")
+            text = safe_files.read_text_file(root, path, rel)
             lines = text.splitlines()
-            fields = entry_check.parse_fields(text)
+            field_errors = []
+            fields = entry_check.parse_fields_checked(
+                text,
+                rel,
+                entry_check.allowed_fields_for(folder),
+                field_errors,
+            )
+            if field_errors:
+                raise CheckError(field_errors[0])
             canon_id = entry_check.field_value(fields, "Canon ID").strip()
+            if canon_id:
+                prefix = {
+                    "characters": "CHR",
+                    "factions": "FCT",
+                    "places": "PLC",
+                    "timeline": "EVT",
+                }[folder]
+                if not entry_check.re.fullmatch(
+                    rf"{prefix}-\d{{3}}", canon_id
+                ) or canon_id == f"{prefix}-000":
+                    raise CheckError(
+                        f"{rel}: field 'Canon ID' value '{canon_id}' must "
+                        f"look like {prefix}-001"
+                    )
+                if canon_id in seen_ids:
+                    raise CheckError(
+                        f"{rel}: field 'Canon ID' value '{canon_id}' is a "
+                        f"duplicate (also in {seen_ids[canon_id]})"
+                    )
+                seen_ids[canon_id] = rel
             name = ""
             name_line = 0
             for number, line in enumerate(lines, start=1):
@@ -560,7 +595,7 @@ def summary_text(findings):
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = safe_files.PlainArgumentParser(description=__doc__)
     parser.add_argument("--root", default=".", help="repository root")
     parser.add_argument(
         "--output",
@@ -579,27 +614,50 @@ def main(argv=None):
         ),
     )
     args = parser.parse_args(argv)
-    root = Path(args.root)
-    findings = build_findings(root)
-    for finding in findings:
-        print(finding.format())
-    print(f"cross-check: {len(findings)} findings")
-
-    if args.output:
-        target = Path(args.output)
-        if not target.is_absolute():
-            target = root / target
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text(report_text(findings), encoding="utf-8")
-
-    summary = args.summary or os.environ.get("GITHUB_STEP_SUMMARY", "")
-    if summary:
-        target = Path(summary)
-        if not target.is_absolute():
-            target = root / target
-        target.parent.mkdir(parents=True, exist_ok=True)
-        with target.open("a", encoding="utf-8") as handle:
-            handle.write(summary_text(findings))
+    try:
+        root_abs = safe_files.resolved_root(args.root)
+        findings = build_findings(root_abs)
+        output_target = None
+        if args.output:
+            target = Path(args.output)
+            if not target.is_absolute():
+                target = root_abs / target
+            shown = safe_files.display_label(root_abs, target)
+            output_target = safe_files.checked_write_target(
+                root_abs, target, shown, allow_outside=False
+            )
+        summary_target = None
+        summary = args.summary or os.environ.get("GITHUB_STEP_SUMMARY", "")
+        if summary:
+            target = Path(summary)
+            if not target.is_absolute():
+                target = root_abs / target
+            shown = safe_files.display_label(root_abs, target)
+            summary_target = safe_files.checked_write_target(
+                root_abs, target, shown, allow_outside=True
+            )
+        for finding in findings:
+            print(finding.format())
+        print(f"cross-check: {len(findings)} findings")
+        if output_target is not None:
+            safe_files.write_text_file(
+                root_abs,
+                output_target,
+                safe_files.display_label(root_abs, output_target),
+                report_text(findings),
+                allow_outside=False,
+            )
+        if summary_target is not None:
+            safe_files.append_text_file(
+                root_abs,
+                summary_target,
+                safe_files.display_label(root_abs, summary_target),
+                summary_text(findings),
+                allow_outside=True,
+            )
+    except CheckError as exc:
+        safe_files.plain_error(str(exc))
+        return 1
 
     return 1 if any(finding.kind in HARD_TYPES for finding in findings) else 0
 

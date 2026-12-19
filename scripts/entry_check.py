@@ -8,12 +8,20 @@ templates/place.md and a unique Canon ID like PLC-001. Timeline events use the
 fields from templates/timeline-event.md and a unique Canon ID like EVT-001;
 optional Date, Order and Caused by fields are checked when present.
 Every entry must be recorded in CANON-CHANGELOG.md. Template files and README
-files are skipped.
+files are skipped. Missing, empty, corrupt, unreadable, oversized, wrong-type
+or escaping-symlink files are reported as one plain Error line.
 """
 import datetime as dt
 import re
 import sys
 from pathlib import Path
+
+sys.dont_write_bytecode = True
+SCRIPT_DIR = Path(__file__).resolve().parent
+if str(SCRIPT_DIR) not in sys.path:
+    sys.path.insert(0, str(SCRIPT_DIR))
+import safe_files
+from safe_files import CheckError
 
 CHARACTER_SECTIONS = (
     "## Story",
@@ -105,6 +113,18 @@ EVENT_ORDER_RE = re.compile(r"^\d+$")
 EVENT_ID_RE = re.compile(r"^EVT-\d{3}$")
 
 
+def allowed_fields_for(folder):
+    if folder == "characters":
+        return set(CHARACTER_FIELDS)
+    if folder == "factions":
+        return set(FACTION_FIELDS) | {"Status"}
+    if folder == "places":
+        return set(PLACE_FIELDS)
+    if folder == "timeline":
+        return set(TIMELINE_EVENT_FIELDS) | {"Date", "Order", "Caused by"}
+    return set()
+
+
 def valid_event_date(value):
     text = (value or "").strip()
     if EVENT_DATE_RE.fullmatch(text):
@@ -132,6 +152,30 @@ def parse_fields(text):
     return fields
 
 
+def parse_fields_checked(text, rel, allowed_labels, errors):
+    fields = {}
+    first_seen = {}
+    allowed = {label.casefold() for label in allowed_labels}
+    for number, line in enumerate(text.splitlines(), start=1):
+        match = FIELD_RE.match(line)
+        if not match:
+            continue
+        raw = match.group(1).strip()
+        key = raw.casefold()
+        value = match.group(2).strip()
+        if key in first_seen:
+            errors.append(
+                f"{rel}: line {number}: field '{raw}' appears more than once "
+                f"(first on line {first_seen[key]})"
+            )
+            continue
+        first_seen[key] = number
+        fields[key] = value
+        if key not in allowed:
+            errors.append(f"{rel}: line {number}: unknown field '{raw}'")
+    return fields
+
+
 def field_value(fields, label):
     return fields.get(label.casefold(), "")
 
@@ -148,18 +192,18 @@ def slug(text):
     return re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")
 
 
+def scan_entry_files(root, folder):
+    return safe_files.scan_entries(root, folder)
+
+
 def entry_files(root, folder):
-    base = root / folder
-    if not base.is_dir():
-        return []
-    found = []
-    for path in sorted(base.rglob("*.md")):
-        if not path.is_file():
-            continue
-        if path.name.startswith("_") or path.name.casefold() == "readme.md":
-            continue
-        found.append(path)
-    return found
+    paths, _errors = safe_files.scan_entries(root, folder)
+    return paths
+
+
+def read_entry_text(root, path):
+    rel = path.relative_to(Path(root).resolve()).as_posix()
+    return safe_files.read_text_file(root, path, rel)
 
 
 def check_required_fields(fields, rel, labels, errors):
@@ -236,10 +280,23 @@ def check_status_scope(fields, rel, errors):
         )
 
 
-def check_typed_entry(root, path, changelog_text, seen_ids, fields, prefix, template_id, errors):
-    rel = path.relative_to(root).as_posix()
-    text = path.read_text(encoding="utf-8", errors="replace")
-    parsed = parse_fields(text)
+def check_typed_entry(
+    root,
+    path,
+    changelog_text,
+    seen_ids,
+    fields,
+    prefix,
+    template_id,
+    errors,
+    folder,
+):
+    root_abs = Path(root).resolve()
+    rel = path.relative_to(root_abs).as_posix()
+    text = safe_files.read_text_file(root, path, rel)
+    parsed = parse_fields_checked(
+        text, rel, allowed_fields_for(folder), errors
+    )
     for section in CHARACTER_SECTIONS:
         if not re.search(rf"^{re.escape(section)}\s*$", text, re.M):
             errors.append(f"{rel}: section '{section}' is missing")
@@ -255,11 +312,19 @@ def check_typed_entry(root, path, changelog_text, seen_ids, fields, prefix, temp
 
 def check_character(root, path, changelog_text, seen_ids, errors):
     parsed = check_typed_entry(
-        root, path, changelog_text, seen_ids, CHARACTER_FIELDS, "CHR", "CHR-000", errors
+        root,
+        path,
+        changelog_text,
+        seen_ids,
+        CHARACTER_FIELDS,
+        "CHR",
+        "CHR-000",
+        errors,
+        "characters",
     )
     playable = field_value(parsed, "Playable class (if any)")
     if playable and playable not in CLASSES:
-        rel = path.relative_to(root).as_posix()
+        rel = path.relative_to(Path(root).resolve()).as_posix()
         errors.append(
             f"{rel}: field 'Playable class (if any)' value '{playable}' must be "
             "Vanguard, Weaver, Sentinel, Cipher or none"
@@ -268,14 +333,22 @@ def check_character(root, path, changelog_text, seen_ids, errors):
 
 def check_place(root, path, changelog_text, seen_ids, errors):
     check_typed_entry(
-        root, path, changelog_text, seen_ids, PLACE_FIELDS, "PLC", "PLC-000", errors
+        root,
+        path,
+        changelog_text,
+        seen_ids,
+        PLACE_FIELDS,
+        "PLC",
+        "PLC-000",
+        errors,
+        "places",
     )
 
 
 def check_timeline_event(
     root, path, changelog_text, seen_ids, timeline_ids, errors
 ):
-    rel = path.relative_to(root).as_posix()
+    rel = path.relative_to(Path(root).resolve()).as_posix()
     parsed = check_typed_entry(
         root,
         path,
@@ -285,6 +358,7 @@ def check_timeline_event(
         "EVT",
         "EVT-000",
         errors,
+        "timeline",
     )
     date_value = field_value(parsed, "Date")
     if date_value and not valid_event_date(date_value):
@@ -312,9 +386,12 @@ def check_timeline_event(
 
 
 def check_faction(root, path, changelog_text, seen_ids, errors):
-    rel = path.relative_to(root).as_posix()
-    text = path.read_text(encoding="utf-8", errors="replace")
-    fields = parse_fields(text)
+    root_abs = Path(root).resolve()
+    rel = path.relative_to(root_abs).as_posix()
+    text = safe_files.read_text_file(root, path, rel)
+    fields = parse_fields_checked(
+        text, rel, allowed_fields_for("factions"), errors
+    )
     required = [label for label in FACTION_FIELDS if label != "Canon ID"]
     check_required_fields(fields, rel, required, errors)
     check_status_scope(fields, rel, errors)
@@ -323,49 +400,71 @@ def check_faction(root, path, changelog_text, seen_ids, errors):
         errors.append(f"{rel}: no Canon ID")
     else:
         check_canon_id(rel, canon_id, "FCT", "FCT-000", seen_ids, errors)
-        title = title_of(text)
-        check_file_name(rel, path, title, canon_id, errors)
+    title = title_of(text)
+    check_file_name(rel, path, title, canon_id, errors)
     check_changelog(rel, path.stem, canon_id, changelog_text, errors)
 
 
-def main():
+def main(argv=None):
+    args = sys.argv[1:] if argv is None else list(argv)
+    safe_files.reject_unexpected_args(args, "Usage: entry_check.py")
     root = Path(".")
     errors = []
-    changelog_path = root / "CANON-CHANGELOG.md"
-    changelog_text = ""
-    if not changelog_path.is_file():
-        errors.append("CANON-CHANGELOG.md: file is missing")
-    else:
-        changelog_text = changelog_path.read_text(
-            encoding="utf-8", errors="replace"
+    try:
+        root_abs = safe_files.resolved_root(root)
+        changelog_path = root_abs / "CANON-CHANGELOG.md"
+        changelog_text = safe_files.read_text_file(
+            root_abs, changelog_path, "CANON-CHANGELOG.md"
         )
 
-    seen_ids = {}
-    for path in entry_files(root, "characters"):
-        check_character(root, path, changelog_text, seen_ids, errors)
-    for path in entry_files(root, "factions"):
-        check_faction(root, path, changelog_text, seen_ids, errors)
-    for path in entry_files(root, "places"):
-        check_place(root, path, changelog_text, seen_ids, errors)
-    timeline_ids = set()
-    for path in entry_files(root, "timeline"):
-        text = path.read_text(encoding="utf-8", errors="replace")
-        fields = parse_fields(text)
-        canon_id = field_value(fields, "Canon ID")
-        if canon_id and canon_id != "EVT-000":
-            timeline_ids.add(canon_id)
-    for path in entry_files(root, "timeline"):
-        check_timeline_event(
-            root, path, changelog_text, seen_ids, timeline_ids, errors
-        )
+        grouped = {}
+        fatal = []
+        for folder in ("characters", "factions", "places", "timeline"):
+            paths, scan_errors = safe_files.scan_entries(root_abs, folder)
+            grouped[folder] = paths
+            fatal.extend(scan_errors)
+        for folder, paths in grouped.items():
+            for path in paths:
+                rel = path.relative_to(root_abs).as_posix()
+                try:
+                    safe_files.read_text_file(root_abs, path, rel)
+                except CheckError as exc:
+                    fatal.append(str(exc))
+        if fatal:
+            for message in fatal:
+                safe_files.plain_error(message)
+            return 1
+
+        seen_ids = {}
+        for path in grouped["characters"]:
+            check_character(root_abs, path, changelog_text, seen_ids, errors)
+        for path in grouped["factions"]:
+            check_faction(root_abs, path, changelog_text, seen_ids, errors)
+        for path in grouped["places"]:
+            check_place(root_abs, path, changelog_text, seen_ids, errors)
+        timeline_ids = set()
+        for path in grouped["timeline"]:
+            text = safe_files.read_text_file(root_abs, path)
+            fields = parse_fields(text)
+            canon_id = field_value(fields, "Canon ID")
+            if canon_id and canon_id != "EVT-000":
+                timeline_ids.add(canon_id)
+        for path in grouped["timeline"]:
+            check_timeline_event(
+                root_abs, path, changelog_text, seen_ids, timeline_ids, errors
+            )
+    except CheckError as exc:
+        safe_files.plain_error(str(exc))
+        return 1
 
     if errors:
         print(f"{len(errors)} problem(s):")
         for error in errors:
             print(" -", error)
-        sys.exit(1)
+        return 1
     print("OK: canon entries passed all checks")
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

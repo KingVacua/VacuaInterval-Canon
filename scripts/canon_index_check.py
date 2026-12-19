@@ -3,20 +3,24 @@
 
 Fails when the committed index does not match what the entries produce, when
 an entry in a folder is missing from the index, and when the index lists an ID
-that no longer exists. It never repairs the index.
+that no longer exists. It never repairs the index. Missing, empty, corrupt,
+unreadable, oversized, wrong-type or escaping-symlink files are reported as one
+plain Error line.
 """
 from __future__ import annotations
 
-import argparse
 import datetime as dt
 import re
 import sys
 from pathlib import Path
 
+sys.dont_write_bytecode = True
 SCRIPT_DIR = Path(__file__).resolve().parent
 if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 import canon_index
+import safe_files
+from safe_files import CheckError
 
 DATE_LINE_RE = re.compile(r"^Generated:\s*(\d{4}-\d{2}-\d{2})\s*$", re.M)
 
@@ -43,11 +47,11 @@ def index_ids(text):
 
 
 def check_index(root):
-    root = Path(root)
-    index_path = root / canon_index.INDEX_REL
-    if not index_path.is_file():
-        return ["docs/CANON-INDEX.md: file is missing"]
-    text = index_path.read_text(encoding="utf-8", errors="replace")
+    root_abs = Path(root).resolve()
+    index_path = root_abs / canon_index.INDEX_REL
+    text = safe_files.read_text_file(
+        root_abs, index_path, "docs/CANON-INDEX.md"
+    )
     errors = []
     date_text = generated_date_in(text)
     if date_text is None:
@@ -55,13 +59,13 @@ def check_index(root):
             "docs/CANON-INDEX.md: generated date is missing or not a real date"
         )
     else:
-        expected = canon_index.build_index_text(root, date_text)
+        expected = canon_index.build_index_text(root_abs, date_text)
         if text != expected:
             errors.append(
                 "docs/CANON-INDEX.md: does not match the entries; "
                 "regenerate it with scripts/canon_index.py"
             )
-    entries = canon_index.collect_entries(root)
+    entries = canon_index.collect_entries(root_abs)
     for entry in entries:
         if entry["valid_id"]:
             pattern = (
@@ -85,10 +89,15 @@ def check_index(root):
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = safe_files.PlainArgumentParser(description=__doc__)
     parser.add_argument("--root", default=".", help="repository root")
     args = parser.parse_args(argv)
-    errors = check_index(args.root)
+    try:
+        root_abs = safe_files.resolved_root(args.root)
+        errors = check_index(root_abs)
+    except CheckError as exc:
+        safe_files.plain_error(str(exc))
+        return 1
     if errors:
         print(f"{len(errors)} problem(s):")
         for error in errors:

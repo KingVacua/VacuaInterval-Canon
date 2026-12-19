@@ -27,16 +27,20 @@ import os
 import re
 import subprocess
 import sys
+import unicodedata
 import urllib.error
 import urllib.parse
 import urllib.request
 from pathlib import Path
 
+sys.dont_write_bytecode = True
 SCRIPT_DIR = Path(__file__).resolve().parent
 if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 import canon_index
 import entry_check
+import safe_files
+from safe_files import CheckError
 
 OWNER = "KingVacua"
 BOT_ACTOR = "github-actions[bot]"
@@ -47,6 +51,7 @@ STATUS_DRAFT = "draft"
 OPEN = "OPEN"
 CHANGELOG_NAME = "CANON-CHANGELOG.md"
 API = "https://api.github.com"
+MAX_FIELD_LENGTH = 4000
 
 TYPE_CHOICES = ("character", "faction", "place", "timeline event")
 SCOPES = ("shared", "book-only", "game-only")
@@ -216,6 +221,9 @@ def parse_form_body(body):
         raw = "\n".join(lines).strip()
         if raw.casefold() == "_no response_":
             raw = ""
+        if key in answers:
+            answers["__duplicate__"] = FIELD_LABELS.get(key, key)
+            continue
         answers[key] = raw
     return True, answers
 
@@ -224,14 +232,33 @@ def draft_ticked(raw):
     return bool(re.search(r"(?m)^\s*-\s*\[[xX]\]\s+", raw or ""))
 
 
+def _safe_entry_text(root_abs, path):
+    rel = path.relative_to(root_abs).as_posix()
+    try:
+        return safe_files.read_text_file(root_abs, path, rel)
+    except CheckError as exc:
+        raise Refusal(str(exc)) from exc
+
+
+def _entry_paths(root_abs, folder):
+    try:
+        paths, errors = safe_files.scan_entries(root_abs, folder)
+    except CheckError as exc:
+        raise Refusal(str(exc)) from exc
+    if errors:
+        raise Refusal(errors[0])
+    return paths
+
+
 def existing_entries(root):
+    root_abs = Path(root).resolve()
     found = []
     for folder in ("characters", "factions", "places", "timeline"):
-        for path in entry_check.entry_files(root, folder):
-            text = path.read_text(encoding="utf-8", errors="replace")
+        for path in _entry_paths(root_abs, folder):
+            text = _safe_entry_text(root_abs, path)
             title = entry_check.title_of(text).strip() or path.stem
             found.append(
-                (path.relative_to(root).as_posix(), title, path.stem)
+                (path.relative_to(root_abs).as_posix(), title, path.stem)
             )
     return found
 
@@ -250,11 +277,12 @@ def find_duplicate(root, name):
 
 
 def next_canon_id(root, prefix, folder_name):
-    folder = root / folder_name
+    root_abs = Path(root).resolve()
+    folder = root_abs / folder_name
     used = set()
     id_re = re.compile(rf"^Canon ID:\s*{prefix}-(\d{{3}})\s*$", re.M)
-    for path in entry_check.entry_files(root, folder_name):
-        text = path.read_text(encoding="utf-8", errors="replace")
+    for path in _entry_paths(root_abs, folder_name):
+        text = _safe_entry_text(root_abs, path)
         for match in id_re.finditer(text):
             number = int(match.group(1))
             if number > 0:
@@ -264,7 +292,9 @@ def next_canon_id(root, prefix, folder_name):
             used.add(int(stem_match.group(1)))
     number = max(used) + 1 if used else 1
     while number <= 999 and (
-        number in used or (folder / f"{prefix}-{number:03d}.md").exists()
+        number in used
+        or (folder / f"{prefix}-{number:03d}.md").exists()
+        or (folder / f"{prefix}-{number:03d}.md").is_symlink()
     ):
         number += 1
     if number > 999:
@@ -330,9 +360,10 @@ def render_from_template(
 
 
 def timeline_ids(root):
+    root_abs = Path(root).resolve()
     ids = set()
-    for path in entry_check.entry_files(root, "timeline"):
-        text = path.read_text(encoding="utf-8", errors="replace")
+    for path in _entry_paths(root_abs, "timeline"):
+        text = _safe_entry_text(root_abs, path)
         fields = entry_check.parse_fields(text)
         canon_id = entry_check.field_value(fields, "Canon ID").strip()
         if canon_id and canon_id != "EVT-000":
@@ -376,13 +407,30 @@ def value_of(answers, key):
     return (answers.get(key) or "").strip()
 
 
+def value_error(value, label):
+    if "\n" in value or "\r" in value:
+        return f"field '{label}' must be one line."
+    if len(value) > MAX_FIELD_LENGTH:
+        return (
+            f"field '{label}' is too long "
+            f"(limit {MAX_FIELD_LENGTH} characters)."
+        )
+    for ch in value:
+        if unicodedata.category(ch) in safe_files.BLOCKED_CATEGORIES:
+            return (
+                f"field '{label}' contains a control or invisible character."
+            )
+    return None
+
+
 def required_text(answers, key):
     label = FIELD_LABELS[key]
     value = value_of(answers, key)
     if not value:
         raise Refusal(f"required field '{label}' is missing or empty.")
-    if "\n" in value or "\r" in value:
-        raise Refusal(f"field '{label}' must be one line.")
+    problem = value_error(value, label)
+    if problem:
+        raise Refusal(problem)
     return value
 
 
@@ -410,14 +458,17 @@ def plan_entry(root, answers, today=None):
     if entry_type == "faction":
         for key in FACTION_ANSWER_KEYS.values():
             value = value_of(answers, key)
-            if value and ("\n" in value or "\r" in value):
-                raise Refusal(f"field '{FIELD_LABELS[key]}' must be one line.")
+            if value:
+                problem = value_error(value, FIELD_LABELS[key])
+                if problem:
+                    raise Refusal(problem)
     else:
         scope = value_of(answers, "scope")
         if not scope:
             raise Refusal("required field 'Scope' is missing or empty.")
-        if "\n" in scope or "\r" in scope:
-            raise Refusal("field 'Scope' must be one line.")
+        problem = value_error(scope, "Scope")
+        if problem:
+            raise Refusal(problem)
         if scope not in SCOPES:
             raise Refusal(
                 "field 'Scope' must be shared, book-only or game-only."
@@ -429,10 +480,9 @@ def plan_entry(root, answers, today=None):
                     "required field 'Playable class (if any)' is missing or "
                     "empty."
                 )
-            if "\n" in playable or "\r" in playable:
-                raise Refusal(
-                    "field 'Playable class (if any)' must be one line."
-                )
+            problem = value_error(playable, "Playable class (if any)")
+            if problem:
+                raise Refusal(problem)
             if playable not in CLASSES:
                 raise Refusal(
                     "field 'Playable class (if any)' must be Vanguard, Weaver, "
@@ -451,8 +501,10 @@ def plan_entry(root, answers, today=None):
         }[entry_type]
         for key in optional_keys:
             value = value_of(answers, key)
-            if value and ("\n" in value or "\r" in value):
-                raise Refusal(f"field '{FIELD_LABELS[key]}' must be one line.")
+            if value:
+                problem = value_error(value, FIELD_LABELS[key])
+                if problem:
+                    raise Refusal(problem)
 
     duplicate = find_duplicate(root, name)
     if duplicate:
@@ -466,10 +518,17 @@ def plan_entry(root, answers, today=None):
         raise Refusal("the date is not a real date.")
 
     spec = ENTRY_SPECS[entry_type]
-    template_path = root / spec["template"]
+    root_abs = root.resolve()
+    template_path = root_abs / spec["template"]
     if not template_path.is_file():
         raise Refusal(f"{spec['template_label']} is missing.")
-    canon_id = next_canon_id(root, spec["prefix"], spec["folder"])
+    try:
+        template_text = safe_files.read_text_file(
+            root_abs, template_path, spec["template_label"]
+        )
+    except CheckError as exc:
+        raise Refusal(str(exc)) from exc
+    canon_id = next_canon_id(root_abs, spec["prefix"], spec["folder"])
     if entry_type == "faction" and not re.fullmatch(r"FCT-(?!000)\d{3}", canon_id):
         raise Refusal(
             "a faction draft needs a valid Canon ID like FCT-001."
@@ -507,11 +566,10 @@ def plan_entry(root, answers, today=None):
                     "existing timeline event."
                 )
     entry_path = Path(spec["folder"]) / f"{canon_id}.md"
-    if (root / entry_path).exists():
+    if (root_abs / entry_path).exists() or (root_abs / entry_path).is_symlink():
         raise Refusal(
             f"the entry file '{entry_path.as_posix()}' already exists."
         )
-    template_text = template_path.read_text(encoding="utf-8")
     fields = {
         key: value_of(answers, key)
         for key in spec["answer_keys"].values()
@@ -537,11 +595,19 @@ def plan_entry(root, answers, today=None):
                 "(add Canon ID: FCT-### to templates/faction.md)."
             )
 
-    changelog_path = root / CHANGELOG_NAME
+    if len(entry_text.encode("utf-8")) > safe_files.MAX_FILE_BYTES:
+        raise Refusal("the generated entry is too large.")
+    changelog_path = root_abs / CHANGELOG_NAME
     if not changelog_path.is_file():
         raise Refusal("CANON-CHANGELOG.md is missing.")
+    try:
+        existing_changelog = safe_files.read_text_file(
+            root_abs, changelog_path, CHANGELOG_NAME
+        )
+    except CheckError as exc:
+        raise Refusal(str(exc)) from exc
     changelog_text = plan_changelog(
-        changelog_path.read_text(encoding="utf-8"),
+        existing_changelog,
         today,
         entry_path.as_posix(),
         canon_id,
@@ -779,6 +845,44 @@ class GitHub:
         )
 
 
+def _restore_bytes(path, data):
+    try:
+        if data is None:
+            if path.exists() or path.is_symlink():
+                path.unlink()
+        else:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(data)
+    except OSError:
+        pass
+
+
+def _rollback(
+    root_abs,
+    entry_path,
+    changelog_path,
+    changelog_bytes,
+    index_path,
+    index_bytes,
+    head_before,
+):
+    try:
+        current = git(root_abs, "rev-parse", "HEAD")
+    except RuntimeError:
+        current = head_before
+    if current != head_before:
+        subprocess.run(
+            ["git", "reset", "--mixed", "--quiet", head_before],
+            cwd=root_abs,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+    _restore_bytes(entry_path, None)
+    _restore_bytes(changelog_path, changelog_bytes)
+    _restore_bytes(index_path, index_bytes)
+
+
 def process_issue(root, event, github, repo=None, owner=OWNER, today=None):
     root = Path(root)
     if not isinstance(event, dict):
@@ -798,23 +902,43 @@ def process_issue(root, event, github, repo=None, owner=OWNER, today=None):
     if not is_form:
         return "ignored: issue body is not the canon entry form"
     number = issue.get("number")
-    if not isinstance(number, int):
+    if not isinstance(number, int) or isinstance(number, bool) or number <= 0:
         return "ignored: issue number is missing"
     if repo is None:
-        repo = (event.get("repository") or {}).get("full_name") or os.environ.get(
-            "GITHUB_REPOSITORY", ""
+        repository = event.get("repository")
+        event_repo = (
+            repository.get("full_name")
+            if isinstance(repository, dict)
+            else ""
         )
-    if not repo:
+        if not isinstance(event_repo, str):
+            event_repo = ""
+        repo = event_repo or os.environ.get("GITHUB_REPOSITORY", "")
+    if not isinstance(repo, str) or not repo.strip():
         raise RuntimeError("repository name is missing")
-    login = ((issue.get("user") or {}).get("login") or "").strip()
-    if login.casefold() != owner.casefold():
+    repo = repo.strip()
+    user = issue.get("user")
+    login = user.get("login") if isinstance(user, dict) else ""
+    if not isinstance(login, str):
+        login = ""
+    login = login.strip()
+    owner_name = owner.strip() if isinstance(owner, str) else OWNER
+    if not owner_name or login.casefold() != owner_name.casefold():
         github.comment_issue(
             repo,
             number,
-            f"Cannot add canon entry: only {owner} can add canon entries "
+            f"Cannot add canon entry: only {owner_name} can add canon entries "
             "with this form.",
         )
         return "refused: not the owner"
+    if answers.get("__duplicate__"):
+        label = answers["__duplicate__"]
+        github.comment_issue(
+            repo,
+            number,
+            f"Cannot add canon entry: field '{label}' appears more than once.",
+        )
+        return "refused: duplicate field"
     try:
         plan = plan_entry(root, answers, today)
     except Refusal as error:
@@ -831,16 +955,43 @@ def process_issue(root, event, github, repo=None, owner=OWNER, today=None):
             "issue.",
         )
         return "refused: branch already exists"
-    entry_file = root / plan["path"]
-    if entry_file.exists():
+    root_abs = root.resolve()
+    entry_file = root_abs / plan["path"]
+    if entry_file.exists() or entry_file.is_symlink():
         github.comment_issue(
             repo,
             number,
             f"Cannot add canon entry: the name '{plan['name']}' already exists.",
         )
         return "refused: entry file exists"
-    entry_file.parent.mkdir(parents=True, exist_ok=True)
+    changelog_path = root_abs / CHANGELOG_NAME
+    index_path = root_abs / canon_index.INDEX_REL
     try:
+        safe_files.checked_write_target(
+            root_abs, entry_file, plan["path"], allow_outside=False
+        )
+        safe_files.checked_write_target(
+            root_abs, changelog_path, CHANGELOG_NAME, allow_outside=False
+        )
+        safe_files.checked_write_target(
+            root_abs, index_path, canon_index.INDEX_REL.as_posix(), allow_outside=False
+        )
+        if index_path.exists() or index_path.is_symlink():
+            safe_files.read_text_file(
+                root_abs, index_path, canon_index.INDEX_REL.as_posix()
+            )
+        head_before = git(root_abs, "rev-parse", "HEAD")
+        changelog_bytes = changelog_path.read_bytes()
+        index_bytes = (
+            index_path.read_bytes() if index_path.exists() else None
+        )
+    except (CheckError, OSError, RuntimeError) as error:
+        github.comment_issue(
+            repo, number, f"Cannot add canon entry: {error}"
+        )
+        return f"refused: {error}"
+    try:
+        entry_file.parent.mkdir(parents=True, exist_ok=True)
         with entry_file.open("x", encoding="utf-8") as handle:
             handle.write(plan["entry_text"])
     except FileExistsError:
@@ -850,22 +1001,71 @@ def process_issue(root, event, github, repo=None, owner=OWNER, today=None):
             f"Cannot add canon entry: the name '{plan['name']}' already exists.",
         )
         return "refused: entry file exists"
-    changelog_path = root / CHANGELOG_NAME
-    changelog_path.write_text(plan["changelog_text"], encoding="utf-8")
-    index_path = root / canon_index.INDEX_REL
-    index_path.parent.mkdir(parents=True, exist_ok=True)
-    index_path.write_text(
-        canon_index.build_index_text(root, plan["today"]), encoding="utf-8"
-    )
-    try:
-        base_sha = local_commit(root, plan, number)
-    except RuntimeError as error:
+    except OSError as error:
+        _rollback(
+            root_abs,
+            entry_file,
+            changelog_path,
+            changelog_bytes,
+            index_path,
+            index_bytes,
+            head_before,
+        )
         github.comment_issue(
             repo, number, f"Cannot add canon entry: {error}"
         )
         return f"refused: {error}"
-    check_name, reason = run_checks(root, base_sha)
+    try:
+        changelog_path.write_text(plan["changelog_text"], encoding="utf-8")
+        index_text = canon_index.build_index_text(root_abs, plan["today"])
+        safe_files.write_text_file(
+            root_abs,
+            index_path,
+            canon_index.INDEX_REL.as_posix(),
+            index_text,
+            allow_outside=False,
+        )
+    except (CheckError, OSError, ValueError) as error:
+        _rollback(
+            root_abs,
+            entry_file,
+            changelog_path,
+            changelog_bytes,
+            index_path,
+            index_bytes,
+            head_before,
+        )
+        github.comment_issue(
+            repo, number, f"Cannot add canon entry: {error}"
+        )
+        return f"refused: {error}"
+    try:
+        base_sha = local_commit(root_abs, plan, number)
+    except RuntimeError as error:
+        _rollback(
+            root_abs,
+            entry_file,
+            changelog_path,
+            changelog_bytes,
+            index_path,
+            index_bytes,
+            head_before,
+        )
+        github.comment_issue(
+            repo, number, f"Cannot add canon entry: {error}"
+        )
+        return f"refused: {error}"
+    check_name, reason = run_checks(root_abs, base_sha)
     if check_name:
+        _rollback(
+            root_abs,
+            entry_file,
+            changelog_path,
+            changelog_bytes,
+            index_path,
+            index_bytes,
+            head_before,
+        )
         message = (
             f"Cannot add canon entry: {check_name} failed: {compact(reason)}"
         )
@@ -875,24 +1075,41 @@ def process_issue(root, event, github, repo=None, owner=OWNER, today=None):
     files = {
         plan["path"]: plan["entry_text"],
         CHANGELOG_NAME: plan["changelog_text"],
-        canon_index.INDEX_REL.as_posix(): index_path.read_text(encoding="utf-8"),
+        canon_index.INDEX_REL.as_posix(): index_text,
     }
-    github.commit_files(
-        repo,
-        branch,
-        base_sha,
-        files,
-        f"Add canon entry from issue #{number}",
-    )
-    pr_title = f"Draft canon entry: {plan['name']} (issue #{number})"
-    pr = github.open_pull_request(
-        repo,
-        head=branch,
-        base=BASE_BRANCH,
-        title=pr_title,
-        body=pull_request_body(plan, number, check_names),
-    )
-    link = pr.get("html_url") or pr.get("url") or ""
+    try:
+        github.commit_files(
+            repo,
+            branch,
+            base_sha,
+            files,
+            f"Add canon entry from issue #{number}",
+        )
+        pr_title = f"Draft canon entry: {plan['name']} (issue #{number})"
+        pr = github.open_pull_request(
+            repo,
+            head=branch,
+            base=BASE_BRANCH,
+            title=pr_title,
+            body=pull_request_body(plan, number, check_names),
+        )
+    except Exception as error:  # noqa: BLE001 - keep the local repo untouched
+        _rollback(
+            root_abs,
+            entry_file,
+            changelog_path,
+            changelog_bytes,
+            index_path,
+            index_bytes,
+            head_before,
+        )
+        github.comment_issue(
+            repo, number, f"Cannot add canon entry: {compact(str(error))}"
+        )
+        return f"refused: {error}"
+    link = ""
+    if isinstance(pr, dict):
+        link = pr.get("html_url") or pr.get("url") or ""
     github.comment_issue(
         repo, number, f"Draft pull request ready: {link}"
     )
@@ -900,7 +1117,7 @@ def process_issue(root, event, github, repo=None, owner=OWNER, today=None):
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = safe_files.PlainArgumentParser(description=__doc__)
     parser.add_argument("--root", default=".", help="repository root")
     parser.add_argument(
         "--event",
@@ -919,16 +1136,32 @@ def main(argv=None):
     )
     args = parser.parse_args(argv)
     if not args.event:
-        print("Error: GITHUB_EVENT_PATH is not set.", file=sys.stderr)
+        safe_files.plain_error("GITHUB_EVENT_PATH is not set.")
         return 1
     try:
-        event = json.loads(Path(args.event).read_text(encoding="utf-8"))
+        event_path = Path(args.event)
+        if not event_path.exists():
+            raise OSError("file is missing")
+        if not event_path.is_file():
+            raise OSError("is not a regular file")
+        if event_path.stat().st_size > safe_files.MAX_FILE_BYTES:
+            raise OSError("file is too large")
+        event = json.loads(event_path.read_text(encoding="utf-8"))
     except (OSError, ValueError) as error:
-        print(f"Error: cannot read event file: {error}", file=sys.stderr)
+        safe_files.plain_error(f"cannot read event file: {error}")
         return 1
+    if not Path(args.root).is_dir():
+        safe_files.plain_error(f"repository root {args.root} does not exist")
+        return 1
+    if args.date is not None:
+        try:
+            dt.date.fromisoformat(args.date)
+        except (TypeError, ValueError):
+            safe_files.plain_error("the date is not a real date.")
+            return 1
     token = os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN") or ""
     if not token:
-        print("Error: GH_TOKEN is not set.", file=sys.stderr)
+        safe_files.plain_error("GH_TOKEN is not set.")
         return 1
     try:
         result = process_issue(
@@ -939,7 +1172,7 @@ def main(argv=None):
             today=args.date,
         )
     except Exception as error:  # noqa: BLE001 - report the failure plainly
-        print(f"Error: {error}", file=sys.stderr)
+        safe_files.plain_error(str(error))
         return 1
     print(result)
     return 0

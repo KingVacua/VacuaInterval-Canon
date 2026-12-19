@@ -15,7 +15,6 @@ claim it can verify:
 Every failure names the doc, the line and what is true now.
 Exit 1 if any claim is false.
 """
-import argparse
 import ast
 import importlib.util
 import os
@@ -24,6 +23,12 @@ import shlex
 import subprocess
 import sys
 from pathlib import Path
+
+sys.dont_write_bytecode = True
+SCRIPT_DIR = Path(__file__).resolve().parent
+if str(SCRIPT_DIR) not in sys.path:
+    sys.path.insert(0, str(SCRIPT_DIR))
+import safe_files
 
 TEST_COUNT_TOLERANCE = 2
 COMMAND_TIMEOUT = 30
@@ -403,17 +408,26 @@ def check_docs(root):
     return problems
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+def main(argv=None):
+    parser = safe_files.PlainArgumentParser(description=__doc__)
     parser.add_argument("--root", default=".", help="repository root")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     root = Path(args.root)
     if not root.is_absolute():
         root = Path.cwd() / root
     if not root.is_dir():
-        print(f"Error: repo root {root} does not exist")
+        safe_files.plain_error(f"repo root {root} does not exist")
         return 1
     root = root.resolve()
+    index_path = root / "docs" / "CANON-INDEX.md"
+    if index_path.exists() or index_path.is_symlink():
+        try:
+            safe_files.read_text_file(
+                root, index_path, "docs/CANON-INDEX.md"
+            )
+        except safe_files.CheckError as exc:
+            safe_files.plain_error(str(exc))
+            return 1
     problems = check_docs(root)
     if problems:
         print(f"{len(problems)} problem(s):")

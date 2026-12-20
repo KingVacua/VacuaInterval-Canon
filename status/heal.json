@@ -1,4 +1,7 @@
 {
-  "dispatches": {},
+  "dispatches": {
+    "KingVacua/VacuaInterval-Canon|self-check|2026-12-20": "2026-12-20T18:04:18Z",
+    "heal|KingVacua/VacuaInterval-Canon|.github/workflows/self-check.yml": "2026-12-20T18:04:18Z"
+  },
   "reruns": {}
 }

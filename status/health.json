@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "repo": "KingVacua/VacuaInterval-Canon",
-  "changed_at": "2026-12-21T06:51:27Z",
+  "changed_at": "2026-12-21T16:03:11Z",
   "maintenance": false,
   "window_local": "02:00-03:00",
   "window_tz": "America/Chicago",
@@ -11,15 +11,27 @@
       "repo": "KingVacua/VacuaInterval-Canon",
       "newest": {
         "workflow": "self-check",
-        "sha": "4c52c8a",
+        "sha": "8576c66",
         "conclusion": "in_progress",
-        "started_at": "2026-12-21T06:51:14Z"
+        "started_at": "2026-12-21T16:02:58Z"
       },
-      "late": [],
+      "late": [
+        {
+          "workflow": "heal missed schedules",
+          "file": "heal-schedules.yml",
+          "last": "2026-12-21T06:51:02Z",
+          "reason": "quiet for 552 minutes"
+        }
+      ],
       "failed": [],
       "healed": [],
-      "skipped": [],
-      "checked_at": "2026-12-21T06:51:27Z",
+      "skipped": [
+        {
+          "workflow": "-",
+          "reason": "skipped a run with an unreadable workflow path"
+        }
+      ],
+      "checked_at": "2026-12-21T16:03:11Z",
       "window_local": "02:00-03:00",
       "window_tz": "America/Chicago",
       "window_utc": "08:00-09:00 UTC",

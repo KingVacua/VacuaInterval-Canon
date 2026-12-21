@@ -1,9 +1,9 @@
 {
   "dispatches": {
-    "KingVacua/VacuaInterval-Canon|heal missed schedules|2026-12-21": "2026-12-21T06:27:37Z",
+    "KingVacua/VacuaInterval-Canon|heal missed schedules|2026-12-21": "2026-12-21T16:03:08Z",
     "KingVacua/VacuaInterval-Canon|self-check|2026-12-20": "2026-12-20T23:00:21Z",
     "KingVacua/VacuaInterval-Canon|self-check|2026-12-21": "2026-12-21T06:51:12Z",
-    "heal|KingVacua/VacuaInterval-Canon|.github/workflows/heal-schedules.yml": "2026-12-21T06:27:37Z",
+    "heal|KingVacua/VacuaInterval-Canon|.github/workflows/heal-schedules.yml": "2026-12-21T16:03:08Z",
     "heal|KingVacua/VacuaInterval-Canon|.github/workflows/self-check.yml": "2026-12-21T06:51:12Z"
   },
   "reruns": {}

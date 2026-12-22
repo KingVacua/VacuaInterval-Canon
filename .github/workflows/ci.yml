@@ -13,6 +13,8 @@ concurrency:
   cancel-in-progress: true
 jobs:
   checks:
+    permissions:
+      contents: read
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -49,6 +51,8 @@ jobs:
           python scripts/ci_check.py
           python -m unittest discover -s tests -v
   cross-check:
+    permissions:
+      contents: read
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:

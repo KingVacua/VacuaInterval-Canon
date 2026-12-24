@@ -50,6 +50,11 @@ TEST_COUNT_RES = (
 )
 CHECK_COUNT_RE = re.compile(r"\b(?:all\s+)?(\d+)\s+checks?\b", re.I)
 PYTHON_COMMAND_RE = re.compile(r"^python3?\s+")
+STATUS_BRANCH_FILES = {
+    "status/health.json",
+    "status/heal.json",
+    "status/health-report.json",
+}
 EXAMPLE_PREFIXES = (
     "script/issue-",
     "panels/issue-",
@@ -222,6 +227,8 @@ def check_command(root, command, rel, line_no, problems, cache):
 
 
 def check_file(root, token, rel, line_no, problems):
+    if token in STATUS_BRANCH_FILES:
+        return
     if "/" in token:
         if token.startswith(".github/workflows/") or token.endswith(
             (".yml", ".yaml")

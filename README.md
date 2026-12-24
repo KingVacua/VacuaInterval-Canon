@@ -57,3 +57,14 @@ the docs exist, documented commands run with `--help`, stated test and check
 counts match the repo, and named workflows exist in `.github/workflows/`. A
 stated test count may be off by up to two tests. Fix the docs in the same change
 that changes the fact.
+
+## Status snapshots
+
+`main` is protected. The self-check workflow writes its status snapshots to the
+unprotected `status` branch, never to `main`:
+
+- [status/health.json](https://raw.githubusercontent.com/KingVacua/VacuaInterval-Canon/status/status/health.json)
+- [status/heal.json](https://raw.githubusercontent.com/KingVacua/VacuaInterval-Canon/status/status/heal.json)
+
+See also [status/README.md](status/README.md).
+

@@ -1,4 +1,4 @@
-# Purpose: Regenerate docs/CANON-INDEX.md when an entry or the changelog changes on main.
+# Purpose: Regenerate docs/CANON-INDEX.md when an entry or the changelog changes on main, and open a pull request for the update instead of pushing to protected main.
 # State: live
 name: canon index
 
@@ -31,6 +31,7 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: write
+      pull-requests: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
@@ -41,7 +42,7 @@ jobs:
           python-version: '3.12'
       - name: Write docs/CANON-INDEX.md
         run: python scripts/canon_index.py
-      - name: Commit docs/CANON-INDEX.md
+      - name: Open pull request for docs/CANON-INDEX.md
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -51,25 +52,13 @@ jobs:
             echo "docs/CANON-INDEX.md is up to date"
             exit 0
           fi
+          branch="canon-index-update-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          git switch -c "$branch"
           git commit -q -m "Update docs/CANON-INDEX.md"
           git config --local http.https://github.com/.extraheader \
             "AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
-          git pull --rebase --quiet origin main
-          if git push --quiet origin HEAD:main; then
-            echo "Index pushed."
-          else
-            echo "Push rejected; re-syncing with origin/main and retrying once."
-            cp docs/CANON-INDEX.md "$RUNNER_TEMP/CANON-INDEX.md"
-            git fetch --quiet origin main
-            git reset --hard --quiet origin/main
-            cp "$RUNNER_TEMP/CANON-INDEX.md" docs/CANON-INDEX.md
-            git add -- docs/CANON-INDEX.md
-            if git diff --cached --quiet; then
-              echo "The index on main is already current."
-            else
-              git commit -q -m "Update docs/CANON-INDEX.md"
-              git push --quiet origin HEAD:main
-              echo "Index pushed on the second try."
-            fi
-          fi
+          git push --quiet origin "HEAD:refs/heads/$branch"
           git config --local --unset http.https://github.com/.extraheader
+          gh pr create --repo "$GITHUB_REPOSITORY" --base main --head "$branch" \
+            --title "Update docs/CANON-INDEX.md" \
+            --body "Regenerated docs/CANON-INDEX.md after a canon entry or changelog change on main."

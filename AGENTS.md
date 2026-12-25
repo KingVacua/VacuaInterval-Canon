@@ -1,5 +1,9 @@
 # AGENTS.md - KingVacua/VacuaInterval-Canon
 
+## What this repo is
+
+Single source of truth for the VacuaInterval universe. The graphic novel and the Unacceptable Online game read canon entries, changelog history and roles from this repository; they never redefine canon locally.
+
 ## Process rules
 
 - Work on a branch; never commit to `main`.
@@ -7,7 +11,7 @@
 - Never weaken, skip or remove a check, a rule or a gate count.
 - Leave deploy workflows, other workflows and branch protection alone unless the task names them.
 - Canon changes need a `CANON-CHANGELOG.md` line listing affected comic issues and game content; never redefine canon in a downstream repository.
-- Add every CI cause or new rule to `plans/knowledge/ci-causes.md` in the same format as the existing entries (Cause, Evidence, Fix, Rule).
+- Add every CI cause or new rule to `plans/knowledge/ci-causes.md` in the same format as the existing entries (Cause, Evidence, Fix, Rule). Knowledge entries live there; `docs/audits/` holds the audit notes.
 - No bypass, no token in argv, no force-push, no `--no-verify` in CI.
 
 ## Local checks before push
@@ -26,3 +30,4 @@
 ## Required checks on main
 
 - `checks` and `cross-check` (`.github/workflows/ci.yml`), `audit` (`.github/workflows/pre-push-audit.yml`).
+- `canon index` (`.github/workflows/canon-index.yml`) opens a pull request for a regenerated index and never pushes to `main`.

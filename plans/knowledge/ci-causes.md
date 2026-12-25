@@ -21,3 +21,13 @@ Evidence: the P95 survey in the canonical pre-push-audit repository listed 24 wo
 Fix: use `group: ${{ github.workflow }}-${{ github.ref }}` with `cancel-in-progress: ${{ github.event_name == 'pull_request' }}` in both workflows. A new pull request push cancels the stale run on the same ref; a push to `main` never cancels a run, so every main commit keeps its result. The jobs, triggers, steps and checks stay unchanged. Add `AGENTS.md` with the process rules and the local commands. The audit doc `docs/audits/canon-source-adversarial.md` already names the reader scripts by their `KingVacua/VacuaInterval-GraphicNovel` paths, so it needed no path fix.
 
 Rule (K-104): cancel stale runs with a workflow-and-ref group and `cancel-in-progress: ${{ github.event_name == 'pull_request' }}` on a read-only job; never put `github.sha` in the group together with `cancel-in-progress: true`, and never cancel a required check on `main`.
+
+## 2026-12-25 - canon-index workflow pushed straight to protected main (K-109) - VacuaInterval-Canon
+
+Cause (K-109): `.github/workflows/canon-index.yml` committed `docs/CANON-INDEX.md` and ran `git push origin HEAD:main` after a push to `main`. `main` is protected, so GitHub refuses the push with GH006 and the index stops updating; the direct push also breaks process rule P88, which forbids unknown writes to a protected branch.
+
+Evidence: process guard run on 2026-12-25 reported `KingVacua/VacuaInterval-Canon: pushes to protected branch main: .github/workflows/canon-index.yml`. The workflow already had `concurrency: group: canon-index-main` with `cancel-in-progress: false` and a `git diff --cached --quiet` no-change exit, but still targeted `HEAD:main`.
+
+Fix: `canon-index.yml` now exits when the index is unchanged, commits the regenerated index to a run-scoped branch and opens a pull request with `gh pr create` using the built-in token. It keeps the non-cancelling concurrency group and adds `pull-requests: write` for the job. `AGENTS.md` now states what the repository is and where the knowledge entries live. No check was weakened and the index audit logic is unchanged.
+
+Rule (K-109): never push directly to protected `main`; write canon index updates to a branch and open a pull request, keep the tree-changed gate, and keep `cancel-in-progress: false` on the index writer so two runs cannot race.

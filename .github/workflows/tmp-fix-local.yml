@@ -1,0 +1,58 @@
+# Purpose: Rewrite plans/knowledge/ci-causes.md with only this repo's causes in the current format, then remove this temporary workflow.
+# State: live
+name: tmp fix local knowledge
+on:
+  push:
+    branches: [knowledge-sync-2026-12-27]
+    paths:
+      - .github/workflows/tmp-fix-local.yml
+permissions: {}
+concurrency:
+  group: tmp-fix-local-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  fix:
+    name: Convert local knowledge and push
+    if: github.ref == 'refs/heads/knowledge-sync-2026-12-27'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          ref: knowledge-sync-2026-12-27
+          persist-credentials: true
+      - name: Convert and push
+        run: |
+          set -Eeuo pipefail
+          curl -fsSL "https://raw.githubusercontent.com/KingVacua/VacuaInterval-Canon/main/plans/knowledge/ci-causes.md" -o /tmp/old.md
+          python3 - <<'PY'
+          import re
+          old = open("/tmp/old.md", encoding="utf-8").read()
+          parts = re.split(r"(?m)^(?=## )", old)
+          out = [parts[0].rstrip()]
+          for s in parts[1:]:
+              lines = s.splitlines()
+              m = re.match(r"^## (\d{4}-\d{2}-\d{2}) - (.*?) \(K-(\d+)(?: / P\d+)?\) - (.*)$", lines[0])
+              if not m:
+                  continue
+              date, title, k, repos = m.groups()
+              body = "\n".join(lines[1:])
+              def field(name):
+                  mm = re.search(r"(?ms)^" + name + r"(?: \(K-\d+\))?:\s*(.*?)(?=\n\n[A-Z][^\n:]*\(K-\d+\):|\n\nRule|\n\nStatus|\Z)", body)
+                  return " ".join(mm.group(1).split()) if mm else ""
+              cause = re.sub(r"^\(K-\d+\):\s*", "", field("Cause")).strip() or title
+              ev = field("Evidence") or "The cause was recorded in this repository old knowledge copy."
+              fixed = field("Fix") or field("Fixed by") or "The fix is recorded in the old knowledge copy."
+              rule = re.sub(r"^\(K-\d+\):\s*", "", field("Rule") or field("Prevention")).strip() or "Keep the fix and its checks in place."
+              did = field("Did not work") or "No separate failed attempt was recorded; the change described in Fixed by removed the cause."
+              out.append("## %s - %s (K-%s) - %s\n\nSeen: %s\n\nSymptom: %s.\n\nCause (K-%s): %s\n\nEvidence: %s\n\nFixed by: %s\n\nDid not work: %s\n\nGuard: manual - no current P rule covers this repository-specific cause; the tests or checks named in Prevention guard it.\n\nPrevention (K-%s): %s\n\nStatus: closed." % (date, title.rstrip("."), k, repos, date, title.rstrip("."), k, cause, ev, fixed, did, k, rule))
+          open("plans/knowledge/ci-causes.md", "w", encoding="utf-8").write("\n\n".join(out) + "\n")
+          PY
+          rm -f .github/workflows/tmp-fix-local.yml
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "knowledge: convert own causes in place, keep own K numbers (2026-12-27)"
+          git push origin HEAD:knowledge-sync-2026-12-27

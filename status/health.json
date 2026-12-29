@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "repo": "KingVacua/VacuaInterval-Canon",
-  "changed_at": "2026-12-29T16:22:24Z",
+  "changed_at": "2026-12-29T18:17:24Z",
   "maintenance": false,
   "window_local": "02:00-03:00",
   "window_tz": "America/Chicago",
@@ -11,9 +11,9 @@
       "repo": "KingVacua/VacuaInterval-Canon",
       "newest": {
         "workflow": "self-check",
-        "sha": "6315433",
+        "sha": "063ea56",
         "conclusion": "in_progress",
-        "started_at": "2026-12-29T16:21:55Z"
+        "started_at": "2026-12-29T18:16:53Z"
       },
       "late": [],
       "failed": [],
@@ -30,9 +30,13 @@
         {
           "workflow": "-",
           "reason": "skipped a run with an unreadable workflow path"
+        },
+        {
+          "workflow": "-",
+          "reason": "skipped a run with an unreadable workflow path"
         }
       ],
-      "checked_at": "2026-12-29T16:22:24Z",
+      "checked_at": "2026-12-29T18:17:24Z",
       "window_local": "02:00-03:00",
       "window_tz": "America/Chicago",
       "window_utc": "08:00-09:00 UTC",

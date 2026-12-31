@@ -13,7 +13,7 @@
     "KingVacua/VacuaInterval-Canon|heal missed schedules|2026-12-31": "2026-12-31T16:41:27Z",
     "KingVacua/VacuaInterval-Canon|heal schedule backstop|2026-12-29": "2026-12-29T18:55:26Z",
     "KingVacua/VacuaInterval-Canon|heal schedule backstop|2026-12-30": "2026-12-30T22:18:44Z",
-    "KingVacua/VacuaInterval-Canon|heal schedule backstop|2026-12-31": "2026-12-31T16:41:27Z",
+    "KingVacua/VacuaInterval-Canon|heal schedule backstop|2026-12-31": "2026-12-31T18:00:30Z",
     "KingVacua/VacuaInterval-Canon|security alert guard|2026-12-25": "2026-12-25T23:08:14Z",
     "KingVacua/VacuaInterval-Canon|security alert guard|2026-12-27": "2026-12-27T13:49:27Z",
     "KingVacua/VacuaInterval-Canon|self-check|2026-12-20": "2026-12-20T23:00:21Z",
@@ -27,10 +27,10 @@
     "KingVacua/VacuaInterval-Canon|self-check|2026-12-28": "2026-12-28T21:21:07Z",
     "KingVacua/VacuaInterval-Canon|self-check|2026-12-29": "2026-12-29T19:49:40Z",
     "KingVacua/VacuaInterval-Canon|self-check|2026-12-30": "2026-12-30T22:18:44Z",
-    "KingVacua/VacuaInterval-Canon|self-check|2026-12-31": "2026-12-31T10:10:15Z",
-    "heal|KingVacua/VacuaInterval-Canon|.github/workflows/heal-backstop.yml": "2026-12-31T16:41:27Z",
+    "KingVacua/VacuaInterval-Canon|self-check|2026-12-31": "2026-12-31T18:00:30Z",
+    "heal|KingVacua/VacuaInterval-Canon|.github/workflows/heal-backstop.yml": "2026-12-31T18:00:30Z",
     "heal|KingVacua/VacuaInterval-Canon|.github/workflows/heal-schedules.yml": "2026-12-31T16:41:27Z",
-    "heal|KingVacua/VacuaInterval-Canon|.github/workflows/self-check.yml": "2026-12-31T10:10:15Z"
+    "heal|KingVacua/VacuaInterval-Canon|.github/workflows/self-check.yml": "2026-12-31T18:00:30Z"
   },
   "reruns": {}
 }

@@ -1,41 +1,29 @@
 {
   "schema_version": 1,
   "repo": "KingVacua/VacuaInterval-Canon",
-  "changed_at": "2027-01-02T03:44:03Z",
-  "maintenance": false,
+  "changed_at": "2027-01-02T08:07:15Z",
+  "maintenance": true,
   "window_local": "02:00-03:00",
   "window_tz": "America/Chicago",
   "window_utc": "08:00-09:00 UTC",
   "repos": [
     {
       "repo": "KingVacua/VacuaInterval-Canon",
-      "newest": {
-        "workflow": "self-check",
-        "sha": "2741875",
-        "conclusion": "in_progress",
-        "started_at": "2027-01-02T03:43:57Z"
-      },
-      "late": [
-        {
-          "workflow": "heal schedule backstop",
-          "file": "heal-backstop.yml",
-          "last": "2027-01-02T02:48:09Z",
-          "reason": "quiet for 55 minutes"
-        }
-      ],
+      "checked_at": "2027-01-02T08:07:15Z",
+      "window_local": "02:00-03:00",
+      "window_tz": "America/Chicago",
+      "window_utc": "08:00-09:00 UTC",
+      "maintenance": true,
+      "newest": null,
+      "late": [],
       "failed": [],
       "healed": [],
       "skipped": [
         {
           "workflow": "-",
-          "reason": "skipped a run with an unreadable workflow path"
+          "reason": "maintenance window: status only"
         }
-      ],
-      "checked_at": "2027-01-02T03:44:03Z",
-      "window_local": "02:00-03:00",
-      "window_tz": "America/Chicago",
-      "window_utc": "08:00-09:00 UTC",
-      "maintenance": false
+      ]
     }
   ]
 }
